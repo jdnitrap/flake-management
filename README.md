@@ -1,13 +1,21 @@
-# nixos-manager
+# Flake Management
 
 <p align="center">
   <img src="docs/images/intro.gif" width="800" alt="The console's welcome page: 'Every machine. One source of truth.' next to a turning globe drawn in ASCII characters">
 </p>
 
+**Flake Management** is a fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos-manager),
+rebranded with the **Ember Atelier** UI (copper-on-ink top strip, `◇` mark) and
+extended for **dendritic** fleets (`computers.nix` + feature modules + a
+`manager/` write sink), Colmena push deploys, and Design B mesh secrets.
+
 A self-hosted console for all the NixOS machines configured by one git flake
 repository. It evaluates every machine with Nix and shows the fleet visually:
 what each machine runs, where it comes from, and what a change will do to it.
 An MCP server gives automation the same features.
+
+The NixOS module and binary are still named `nixos-manager` so an existing
+host can cut over by changing the flake input URL only.
 
 | The fleet graph | A machine's page |
 |---|---|
@@ -53,9 +61,10 @@ An MCP server gives automation the same features.
   nixpkgs the flake locks, add popular services (Jellyfin, Immich, Syncthing,
   Home Assistant, Docker…) from a catalog, add users and SSH keys, and set any
   option through forms built from the NixOS option documentation. These edits
-  go into the machine's `hosts/<name>/managed.json`, which `modules/managed.nix`
-  applies with priority over hand-written values (but not over `mkForce`);
-  hand-written Nix is never rewritten.
+  go into the machine's managed JSON (`hosts/<name>/managed.json` on an Olympus
+  starter layout, or `manager/hosts/<name>/managed.json` on a dendritic fleet),
+  which the managed apply module loads with priority over hand-written values
+  (but not over `mkForce`); hand-written Nix is never rewritten.
 - **Any package, your way**: every package of a machine, NixOS's defaults and
   hand-written ones included, can be removed, replaced, taken from another
   nixpkgs (`nixos-unstable`, say) or rebuilt with other arguments, attributes,
@@ -193,13 +202,27 @@ An MCP server gives automation the same features.
   tokens for MCP clients and scripts, each read-only, edit without push, or
   full, with an optional expiry. Every commit names the session or token that
   made it.
+- **Features (dendritic):** browse `modules/features/**/*.nix`, see which hosts
+  list each feature in `modules/computers.nix`, and assign or remove a feature
+  per host (`#/features`, `g t`).
+- **Colmena:** from Deployments, push-apply or build selected hosts (or
+  `@fleet`) with the Colmena CLI beside everyday comin pull.
+- **Design B mesh secrets:** Settings panel administers
+  `/var/lib/fleet-secrets` (common and per-host secrets, host tokens) when
+  `services.nixos-manager.meshSecretsDir` is set.
+- **Check DNS:** `services.nixos-manager.checks.dns` bind-mounts public
+  resolvers into the service only, so a host dns-lock does not block flake
+  fetches during checks.
 
-The repository is a normal git repository whose remote is Forgejo. Each machine
-runs [comin](https://github.com/nlewo/comin), pulls from Forgejo and switches
-to `nixosConfigurations.<its hostname>`.
+The repository is a normal git repository (Forgejo or GitHub). Each machine
+runs [comin](https://github.com/nlewo/comin), pulls from that remote and switches
+to `nixosConfigurations.<its hostname>`. Optional Colmena push is available from
+the console when the fleet exposes a `colmenaHive` output.
 
-**Video tutorial:** [Nix, NixOS and nixos-manager](docs/video.md), a narrated
-46-minute walkthrough of how Nix works and of every part of the console, also
+See [FORK.md](FORK.md) for the dendritic layout contract and cutover notes.
+
+**Upstream video tutorial:** [Nix, NixOS and nixos-manager](docs/video.md), a narrated
+46-minute walkthrough of how Nix works and of the upstream console, also
 as one short video per chapter.
 
 <p align="center">
@@ -208,10 +231,10 @@ as one short video per chapter.
 
 ## Run it in a Proxmox LXC (recommended)
 
-nixos-manager is happiest in its own NixOS container: Nix is right there, so it
+Flake Management is happiest in its own NixOS container: Nix is right there, so it
 evaluates, locks and checks the fleet for real, and the container can later
 become one of the fleet's machines. The commands below run as root on the
-Proxmox host, then in the container. The module builds nixos-manager with the
+Proxmox host, then in the container. The module builds the console with the
 container's own nixpkgs, which needs Go 1.26: NixOS 26.05 or newer.
 
 1. **Get the NixOS container template.** NixOS's Hydra builds it from
@@ -268,7 +291,7 @@ container's own nixpkgs, which needs Go 1.26: NixOS 26.05 or newer.
      inputs = {
        nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
        nixos-manager = {
-         url = "github:TheOlympusCloud/nixos-manager";
+         url = "github:jdnitrap/flake-management";
          inputs.nixpkgs.follows = "nixpkgs";
        };
      };
@@ -373,7 +396,7 @@ like every other machine:
 
    ```nix
    nixos-manager = {
-     url = "github:TheOlympusCloud/nixos-manager";
+     url = "github:jdnitrap/flake-management";
      inputs.nixpkgs.follows = "nixpkgs";
    };
    ```
