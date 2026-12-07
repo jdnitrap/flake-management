@@ -131,6 +131,21 @@ in
       '';
     };
 
+    layout = mkOption {
+      type = types.enum [
+        "auto"
+        "olympus"
+        "dendritic"
+      ];
+      default = "auto";
+      description = ''
+        Fleet filesystem layout for managed.json writes.
+        `olympus` = hosts/<name>/managed.json (upstream starter).
+        `dendritic` = manager/hosts/<name>/managed.json + computers.nix / features (jdnitrap fork).
+        `auto` detects from the working copy (modules/computers.nix or manager/apply.nix ⇒ dendritic).
+      '';
+    };
+
     extraEnvironment = mkOption {
       type = types.attrsOf types.str;
       default = { };
@@ -208,6 +223,7 @@ in
       }
       // lib.optionalAttrs (cfg.remote != null) { NIXMGR_REMOTE = cfg.remote; }
       // lib.optionalAttrs (!cfg.checks.build) { NIXMGR_CHECK_BUILD = "0"; }
+      // lib.optionalAttrs (cfg.layout != "auto") { NIXMGR_LAYOUT = cfg.layout; }
       // cfg.extraEnvironment;
 
       serviceConfig = {

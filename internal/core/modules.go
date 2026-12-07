@@ -35,8 +35,6 @@ import (
 // where a machine name goes: module:media. No machine name has a colon.
 const ModulePrefix = "module:"
 
-const moduleFolder = "modules/fleet"
-
 var (
 	// A module's name is a folder and a Nix attribute: fleet.modules.<name>.
 	moduleName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,62}$`)
@@ -227,7 +225,8 @@ func (s *Service) inRepo(p string) bool {
 // ListModules reads every fleet module, by name. One that cannot be read is
 // listed with its error, so the others still show.
 func (s *Service) ListModules() ([]FleetModule, error) {
-	entries, err := fs.ReadDir(s.root.FS(), moduleFolder)
+	fleet := s.ResolveLayout().fleetDir()
+	entries, err := fs.ReadDir(s.root.FS(), fleet)
 	if errors.Is(err, fs.ErrNotExist) {
 		return []FleetModule{}, nil
 	}
@@ -239,7 +238,7 @@ func (s *Service) ListModules() ([]FleetModule, error) {
 		if !e.IsDir() {
 			continue
 		}
-		if !s.inRepo(moduleFolder + "/" + e.Name() + "/managed.json") {
+		if !s.inRepo(fleet + "/" + e.Name() + "/managed.json") {
 			continue // a folder of something else
 		}
 		m, err := s.Module(e.Name())
@@ -255,8 +254,9 @@ func (s *Service) ListModules() ([]FleetModule, error) {
 func (s *Service) Module(name string) (FleetModule, error) {
 	m := FleetModule{Name: name}
 	m.Host = ModulePrefix + name
+	fleet := s.ResolveLayout().fleetDir()
 	if !moduleName.MatchString(name) {
-		m.Path = moduleFolder + "/" + name + "/managed.json"
+		m.Path = fleet + "/" + name + "/managed.json"
 		return m, errorf(ErrInvalid, "%q is not a module name managed here (letters, digits, _ and -): edit it in Code", name)
 	}
 	view, err := s.ManagedView(ModulePrefix + name)
@@ -267,7 +267,7 @@ func (s *Service) Module(name string) (FleetModule, error) {
 	if !view.Exists {
 		return m, errorf(ErrNotFound, "there is no module %s", name)
 	}
-	m.Custom = s.inRepo(moduleFolder + "/" + name + "/custom.nix")
+	m.Custom = s.inRepo(fleet + "/" + name + "/custom.nix")
 	return m, nil
 }
 
@@ -336,7 +336,7 @@ func (s *Service) EditModule(name string, e ModuleEdit) (FleetModule, error) {
 // it on: its fleet.modules.<name> settings go too. Hand-written Nix that still
 // sets them fails the next check, which names the file.
 func (s *Service) DeleteModule(ctx context.Context, name string) (ModuleDeleted, error) {
-	p, err := managedPath(ModulePrefix + name)
+	p, err := managedPath(s.ResolveLayout(), ModulePrefix+name)
 	if err != nil {
 		return ModuleDeleted{}, err
 	}
@@ -355,23 +355,27 @@ func (s *Service) DeleteModule(ctx context.Context, name string) (ModuleDeleted,
 	if err != nil {
 		return ModuleDeleted{}, err
 	}
-	if err := s.Delete(moduleFolder + "/" + name); err != nil {
+	if err := s.Delete(s.ResolveLayout().fleetDir() + "/" + name); err != nil {
 		return ModuleDeleted{}, err
 	}
 	return ModuleDeleted{Path: p, Machines: changed}, nil
 }
 
 // forgetSetting unsets path in every managed file that sets it: each machine's
-// hosts/<name>/managed.json, modules/managed.json and the fleet modules' own,
-// which may turn on another module or set its options; skip is a target left
-// out (a module being deleted). Every file is read first, so one that cannot
-// be read stops it before anything is written.
+// managed.json (hosts/ or manager/hosts/), the shared managed.json and the fleet
+// modules' own; skip is a target left out (a module being deleted). Every file
+// is read first, so one that cannot be read stops it before anything is written.
 func (s *Service) forgetSetting(path []string, skip string) ([]string, error) {
+	layout := s.ResolveLayout()
+	hostDir := "hosts"
+	if layout == LayoutDendritic {
+		hostDir = "manager/hosts"
+	}
 	targets := []string{SharedHost}
 	for _, folder := range []struct {
 		dir, prefix string
 		name        *regexp.Regexp
-	}{{"hosts", "", hostName}, {moduleFolder, ModulePrefix, moduleName}} {
+	}{{hostDir, "", hostName}, {layout.fleetDir(), ModulePrefix, moduleName}} {
 		entries, err := fs.ReadDir(s.root.FS(), folder.dir)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err

@@ -428,20 +428,44 @@ func (s *Service) CreateMachine(spec MachineSpec) (MachineCreated, error) {
 	if err := enc.Encode(preset); err != nil {
 		return MachineCreated{}, err
 	}
-	files := []struct{ path, content string }{
-		{dir + "/default.nix", fmt.Sprintf(template, spec.Name, spec.System, diskImport, boot)},
-		{dir + "/hardware-configuration.nix", hardware},
-		{dir + "/managed.json", managed.String()},
-	}
-	if lxc {
-		files = slices.Delete(files, 1, 2)
-	}
-	if disko {
-		grub, bios := grubBIOSAndUEFI, biosBootPartition
-		if spec.System != "x86_64-linux" {
-			grub, bios = grubUEFI, "" // GRUB's BIOS target is x86 only
+	layout := s.ResolveLayout()
+	var files []struct{ path, content string }
+	if layout == LayoutDendritic {
+		// Dendritic: hardware under hosts/, console sink under manager/hosts/, host feature stub.
+		files = []struct{ path, content string }{
+			{"hosts/" + spec.Name + "/hardware-configuration.nix", hardware},
+			{"manager/hosts/" + spec.Name + "/managed.json", managed.String()},
+			{"modules/features/hosts/host-" + spec.Name + ".nix", dendriticHostFeature(spec.Name, spec.Role)},
 		}
-		files = slices.Insert(files, 2, struct{ path, content string }{dir + "/disk-config.nix", fmt.Sprintf(diskConfigTemplate, spec.Device, grub, bios, root)})
+		if lxc {
+			files = slices.Delete(files, 0, 1)
+		}
+		if disko {
+			grub, bios := grubBIOSAndUEFI, biosBootPartition
+			if spec.System != "x86_64-linux" {
+				grub, bios = grubUEFI, ""
+			}
+			files = slices.Insert(files, 1, struct{ path, content string }{
+				"hosts/" + spec.Name + "/disk-config.nix",
+				fmt.Sprintf(diskConfigTemplate, spec.Device, grub, bios, root),
+			})
+		}
+	} else {
+		files = []struct{ path, content string }{
+			{dir + "/default.nix", fmt.Sprintf(template, spec.Name, spec.System, diskImport, boot)},
+			{dir + "/hardware-configuration.nix", hardware},
+			{dir + "/managed.json", managed.String()},
+		}
+		if lxc {
+			files = slices.Delete(files, 1, 2)
+		}
+		if disko {
+			grub, bios := grubBIOSAndUEFI, biosBootPartition
+			if spec.System != "x86_64-linux" {
+				grub, bios = grubUEFI, "" // GRUB's BIOS target is x86 only
+			}
+			files = slices.Insert(files, 2, struct{ path, content string }{dir + "/disk-config.nix", fmt.Sprintf(diskConfigTemplate, spec.Device, grub, bios, root)})
+		}
 	}
 	// Check every file first: stopping halfway would leave a machine the flake picks up.
 	for _, f := range files {
@@ -457,12 +481,39 @@ func (s *Service) CreateMachine(spec MachineSpec) (MachineCreated, error) {
 		res.Files = append(res.Files, f.path)
 	}
 	flake, _, _ := s.Read("flake.nix")
-	res.Registered = strings.Contains(flake, "readDir ./hosts")
-	if !res.Registered {
-		res.Snippet = fmt.Sprintf("%s = mkHost %q;", spec.Name, spec.Name)
+	computers, _, _ := s.Read("modules/computers.nix")
+	switch {
+	case layout == LayoutDendritic:
+		res.Registered = strings.Contains(computers, spec.Name+" =") || strings.Contains(computers, `"`+spec.Name+`"`)
+		if !res.Registered {
+			res.Snippet = fmt.Sprintf(`    %s = [
+      features.openssh
+      features.host-%s
+    ];`, spec.Name, spec.Name)
+		}
+	default:
+		res.Registered = strings.Contains(flake, "readDir ./hosts")
+		if !res.Registered {
+			res.Snippet = fmt.Sprintf("%s = mkHost %q;", spec.Name, spec.Name)
+		}
 	}
 	if disko && !hasDiskoInput(flake) {
 		res.InputSnippet = diskoInputSnippet
 	}
 	return res, nil
+}
+
+// dendriticHostFeature is a stub feature file for a new dendritic host.
+func dendriticHostFeature(name, role string) string {
+	pkgs := "pkgs.vim pkgs.wget"
+	if role == "desktop" {
+		pkgs = "pkgs.vim pkgs.wget pkgs.git"
+	}
+	return fmt.Sprintf(`# Auto-scaffolded by nixos-manager (dendritic). Hand-edit freely.
+{
+  flake.modules.nixos."host-%s" = { pkgs, ... }: {
+    environment.systemPackages = [ %s ];
+  };
+}
+`, name, pkgs)
 }

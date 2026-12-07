@@ -846,7 +846,9 @@ func (s *Secrets) Set(ctx context.Context, host, name, value string) error {
 // moduleSecretFree refuses a module that does not exist (a misspelt name), and
 // a name another module's file has: on a machine with both, either could win.
 func (s *Secrets) moduleSecretFree(mod, name string) error {
-	if _, err := s.Repo.root.Stat(moduleFolder + "/" + mod + "/managed.json"); err != nil {
+	_, dendriticErr := s.Repo.root.Stat(LayoutDendritic.fleetManaged(mod))
+	_, olympusErr := s.Repo.root.Stat(LayoutOlympus.fleetManaged(mod))
+	if dendriticErr != nil && olympusErr != nil {
 		return errorf(ErrNotFound, "there is no module %s", mod)
 	}
 	for _, p := range s.files() {

@@ -124,7 +124,7 @@ var (
 // A homeConfigurations name, such as pablo@laptop: a folder name in homes/.
 var homeConfigName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,99}$`)
 
-// SharedHost stands for modules/managed.json where a machine name goes.
+// SharedHost stands for the shared managed.json (modules/ or manager/) where a machine name goes.
 // No machine can have this name.
 const SharedHost = "*"
 
@@ -140,9 +140,13 @@ func validTarget(t string) bool {
 	return hostName.MatchString(t)
 }
 
-func managedPath(host string) (string, error) {
+// managedPath returns the managed.json path for a host target under the given layout.
+func managedPath(layout FleetLayout, host string) (string, error) {
+	if layout == "" {
+		layout = LayoutOlympus
+	}
 	if host == SharedHost {
-		return "modules/managed.json", nil
+		return layout.sharedManaged(), nil
 	}
 	if name, ok := strings.CutPrefix(host, HomePrefix); ok {
 		if !homeConfigName.MatchString(name) {
@@ -154,12 +158,12 @@ func managedPath(host string) (string, error) {
 		if !moduleName.MatchString(name) {
 			return "", errorf(ErrInvalid, "invalid module name %q: letters, digits, _ and -, starting with a letter or _", name)
 		}
-		return moduleFolder + "/" + name + "/managed.json", nil
+		return layout.fleetManaged(name), nil
 	}
 	if !hostName.MatchString(host) {
 		return "", errorf(ErrInvalid, "invalid machine name %q", host)
 	}
-	return "hosts/" + host + "/managed.json", nil
+	return layout.hostManaged(host), nil
 }
 
 type managedDoc struct {
@@ -168,7 +172,7 @@ type managedDoc struct {
 }
 
 func (s *Service) readManaged(host string) (managedDoc, error) {
-	p, err := managedPath(host)
+	p, err := managedPath(s.ResolveLayout(), host)
 	if err != nil {
 		return managedDoc{}, err
 	}
@@ -636,11 +640,24 @@ func (s *Service) LinkHomeSecret(host string, e HomeSecretEdit) (ManagedView, er
 // With home, modules/managed-home.nix, for standalone homes. Either way it also
 // writes modules/managed-configs.py, which both run on the machines.
 func (s *Service) UpdateManagedModule(base string, home bool) (string, error) {
+	layout := s.ResolveLayout()
 	path := managedModule
+	pyPath := managedConfigsWriter
 	if home {
 		path = managedHomeModule
+		if layout == LayoutDendritic {
+			path = "nixos/managed-home.nix"
+		}
+	} else if layout == LayoutDendritic {
+		path = "manager/apply.nix"
+		pyPath = "nixos/managed-configs.py"
 	}
-	b, err := fs.ReadFile(templates.Fleet, path)
+	// Templates still ship olympus paths; content is the apply module either way.
+	srcPath := managedModule
+	if home {
+		srcPath = managedHomeModule
+	}
+	b, err := fs.ReadFile(templates.Fleet, srcPath)
 	if err != nil {
 		return "", err
 	}
@@ -652,12 +669,12 @@ func (s *Service) UpdateManagedModule(base string, home bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cur, curHash, err := s.Read(managedConfigsWriter)
+	cur, curHash, err := s.Read(pyPath)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
 	if cur != string(py) {
-		if _, err := s.Write(managedConfigsWriter, string(py), curHash); err != nil {
+		if _, err := s.Write(pyPath, string(py), curHash); err != nil {
 			return "", err
 		}
 	}

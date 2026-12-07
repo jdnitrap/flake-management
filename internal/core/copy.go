@@ -75,7 +75,7 @@ func (s *Service) Copy(from string, r CopyRequest) ([]CopyResult, error) {
 		if t == from || t == SharedHost {
 			return nil, errorf(ErrInvalid, "copy to machines other than %s", from)
 		}
-		if _, err := managedPath(t); err != nil {
+		if _, err := managedPath(s.ResolveLayout(), t); err != nil {
 			return nil, err
 		}
 	}

@@ -135,6 +135,9 @@ func run() error {
 		slog.Info("empty repository: wrote the starter flake (not committed yet)", "dir", repo.Dir)
 	}
 	svc := core.NewService(repo)
+	if layout := core.LayoutFromEnv(); layout != "" {
+		svc.Layout = layout
+	}
 	svc.Jobs.Nix, svc.Jobs.Nixfmt = env("NIXMGR_NIX", "nix"), env("NIXMGR_NIXFMT", "nixfmt")
 	if evalJobs > 0 {
 		svc.Jobs.EvalJobs = evalJobs

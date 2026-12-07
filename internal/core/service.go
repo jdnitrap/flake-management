@@ -14,6 +14,8 @@ type Service struct {
 	Secrets *Secrets     // the fleet's sops-nix secrets; nil turns them off
 	Updates *Updates     // scheduled flake input updates; nil turns them off
 	ISOs    *ISOs        // installer ISOs; nil turns them off
+	// Layout forces olympus or dendritic. Empty means NIXMGR_LAYOUT or auto-detect from the repo.
+	Layout FleetLayout
 }
 
 func NewService(repo *Repo) *Service {
