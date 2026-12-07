@@ -9,11 +9,12 @@ import (
 // get the same rules: the commit gate, path checks and the commit identity.
 type Service struct {
 	*Repo
-	Jobs    *Jobs
-	Deploys *Deployments // what the machines report after comin deploys; nil turns reports off
-	Secrets *Secrets     // the fleet's sops-nix secrets; nil turns them off
-	Updates *Updates     // scheduled flake input updates; nil turns them off
-	ISOs    *ISOs        // installer ISOs; nil turns them off
+	Jobs        *Jobs
+	Deploys     *Deployments // what the machines report after comin deploys; nil turns reports off
+	Secrets     *Secrets     // the fleet's sops-nix secrets; nil turns them off
+	MeshSecrets *MeshSecrets // Design B filesystem store; nil or empty Dir turns it off
+	Updates     *Updates     // scheduled flake input updates; nil turns them off
+	ISOs        *ISOs        // installer ISOs; nil turns them off
 	// Layout forces olympus or dendritic. Empty means NIXMGR_LAYOUT or auto-detect from the repo.
 	Layout FleetLayout
 }
@@ -27,6 +28,19 @@ func NewService(repo *Repo) *Service {
 type Caller struct {
 	Via    string // recorded in each commit's Via trailer, e.g. "token ci (K3J9QW2M4X1A)"
 	Person bool   // the person logged in to the web UI; only they may skip a check
+	Scope  string // token scope (read|edit|full); empty with Person
+}
+
+// CallerOf returns who is asking, if the request set one.
+func CallerOf(ctx context.Context) (Caller, bool) { return callerOf(ctx) }
+
+// MayDeploy reports whether the caller may push or run colmena.
+func MayDeploy(ctx context.Context) bool {
+	c, ok := callerOf(ctx)
+	if !ok {
+		return true
+	}
+	return c.Person || c.Scope == "full"
 }
 
 type callerKey struct{}

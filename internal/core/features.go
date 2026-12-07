@@ -1,0 +1,326 @@
+package core
+
+import (
+	"errors"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const computersPath = "modules/computers.nix"
+
+// DendriticFeature is one modules/features/**/*.nix entry and the hosts that list it.
+type DendriticFeature struct {
+	Name     string   `json:"name"`
+	Path     string   `json:"path"`
+	Category string   `json:"category"` // parent dir under features/, or "" if the file sits directly there
+	Hosts    []string `json:"hosts"`
+}
+
+// FeaturesList is GET /api/features.
+type FeaturesList struct {
+	Features     []DendriticFeature  `json:"features"`
+	HostFeatures map[string][]string `json:"hostFeatures"` // host → feature names in computers.nix
+}
+
+var (
+	hostExtrasOpen = regexp.MustCompile(`(?m)^\s*hostExtras\s*=\s*\{`)
+	hostKeyLine    = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*\[`)
+	featureRefLine = regexp.MustCompile(`^\s*features\.([A-Za-z_][A-Za-z0-9_-]*)\s*;?\s*(?:#.*)?$`)
+)
+
+// ListFeatures walks modules/features and parses hostExtras in computers.nix.
+// Only meaningful for a dendritic layout.
+func (s *Service) ListFeatures() (FeaturesList, error) {
+	out := FeaturesList{Features: []DendriticFeature{}, HostFeatures: map[string][]string{}}
+	if s.ResolveLayout() != LayoutDendritic {
+		// Olympus fleets have no computers.nix feature menu; empty list for the UI.
+		return out, nil
+	}
+	hostFeats, err := s.parseHostExtras()
+	if err != nil {
+		return out, err
+	}
+	out.HostFeatures = hostFeats
+
+	byName := map[string]*DendriticFeature{}
+	err = fs.WalkDir(s.Repo.root.FS(), "modules/features", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p == "modules/features" {
+				return nil // missing features dir: empty list
+			}
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".nix") {
+			return nil
+		}
+		rel := strings.TrimPrefix(p, "modules/features/")
+		name := strings.TrimSuffix(path.Base(rel), ".nix")
+		if !moduleName.MatchString(name) {
+			return nil
+		}
+		cat := ""
+		if dir := path.Dir(rel); dir != "." {
+			cat = strings.SplitN(dir, "/", 2)[0]
+		}
+		f := &DendriticFeature{Name: name, Path: p, Category: cat, Hosts: []string{}}
+		byName[name] = f
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	for host, feats := range hostFeats {
+		for _, n := range feats {
+			if f, ok := byName[n]; ok {
+				f.Hosts = append(f.Hosts, host)
+			}
+		}
+	}
+	for _, f := range byName {
+		slices.Sort(f.Hosts)
+		out.Features = append(out.Features, *f)
+	}
+	slices.SortFunc(out.Features, func(a, b DendriticFeature) int {
+		if a.Category != b.Category {
+			return strings.Compare(a.Category, b.Category)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out, nil
+}
+
+// SetHostFeature adds or removes features.<feature> in host's hostExtras list.
+func (s *Service) SetHostFeature(host, feature string, enable bool) error {
+	if s.ResolveLayout() != LayoutDendritic {
+		return errorf(ErrInvalid, "features are only available in a dendritic fleet (modules/computers.nix)")
+	}
+	if !machineName.MatchString(host) {
+		return errorf(ErrInvalid, "invalid machine name %q", host)
+	}
+	if !moduleName.MatchString(feature) {
+		return errorf(ErrInvalid, "invalid feature name %q: letters, digits, _ and -, starting with a letter or _", feature)
+	}
+	content, hash, err := s.Read(computersPath)
+	if err != nil {
+		return err
+	}
+	next, err := editHostFeature(content, host, feature, enable)
+	if err != nil {
+		return err
+	}
+	if next == content {
+		return nil
+	}
+	_, err = s.Write(computersPath, next, hash)
+	return err
+}
+
+// parseHostExtras reads modules/computers.nix and returns host → feature names.
+func (s *Service) parseHostExtras() (map[string][]string, error) {
+	content, _, err := s.Read(computersPath)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return map[string][]string{}, nil
+		}
+		return nil, err
+	}
+	return parseHostExtras(content), nil
+}
+
+func parseHostExtras(content string) map[string][]string {
+	out := map[string][]string{}
+	loc := hostExtrasOpen.FindStringIndex(content)
+	if loc == nil {
+		return out
+	}
+	body := content[loc[1]:]
+	depth := 1 // already inside the opening {
+	lines := strings.Split(body, "\n")
+	var host string
+	var listDepth int
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if host == "" {
+			for _, r := range trimmed {
+				switch r {
+				case '{':
+					depth++
+				case '}':
+					depth--
+					if depth == 0 {
+						return out
+					}
+				}
+			}
+			if m := hostKeyLine.FindStringSubmatch(line); m != nil {
+				host = m[1]
+				listDepth = 1
+				// same line may close: host = [ ]; 
+				rest := line[len(m[0]):]
+				for _, r := range rest {
+					switch r {
+					case '[':
+						listDepth++
+					case ']':
+						listDepth--
+					}
+				}
+				if listDepth <= 0 {
+					out[host] = out[host] // ensure key
+					if out[host] == nil {
+						out[host] = []string{}
+					}
+					host = ""
+				}
+			}
+			continue
+		}
+		if m := featureRefLine.FindStringSubmatch(line); m != nil {
+			out[host] = append(out[host], m[1])
+		}
+		for _, r := range line {
+			switch r {
+			case '[':
+				listDepth++
+			case ']':
+				listDepth--
+			}
+		}
+		if listDepth <= 0 {
+			if out[host] == nil {
+				out[host] = []string{}
+			}
+			host = ""
+		}
+	}
+	return out
+}
+
+// editHostFeature inserts or removes features.<feature> in host's [ ] list.
+func editHostFeature(content, host, feature string, enable bool) (string, error) {
+	loc := hostExtrasOpen.FindStringIndex(content)
+	if loc == nil {
+		return "", errorf(ErrInvalid, "%s has no hostExtras = { … } block", computersPath)
+	}
+	lines := strings.Split(content, "\n")
+	hostRe := regexp.MustCompile(`^(\s*)` + regexp.QuoteMeta(host) + `\s*=\s*\[`)
+	start := -1
+	indent := ""
+	listIndent := ""
+	for i, line := range lines {
+		if m := hostRe.FindStringSubmatch(line); m != nil {
+			start = i
+			indent = m[1]
+			listIndent = indent + "  "
+			break
+		}
+	}
+	if start < 0 {
+		return "", errorf(ErrNotFound, "host %s is not in hostExtras", host)
+	}
+	end := -1
+	depth := 0
+	for i := start; i < len(lines); i++ {
+		for _, r := range lines[i] {
+			switch r {
+			case '[':
+				depth++
+			case ']':
+				depth--
+			}
+		}
+		if i > start && depth <= 0 {
+			end = i
+			break
+		}
+		if i == start {
+			// host = [ ]; on one line
+			if depth <= 0 {
+				end = i
+				break
+			}
+		}
+	}
+	if end < 0 {
+		return "", errorf(ErrInvalid, "host %s list in hostExtras is not closed", host)
+	}
+
+	ref := "features." + feature
+	var kept []string
+	found := false
+	for i := start + 1; i < end; i++ {
+		line := lines[i]
+		if m := featureRefLine.FindStringSubmatch(line); m != nil && m[1] == feature {
+			found = true
+			if enable {
+				kept = append(kept, line) // keep existing formatting
+			}
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if enable && !found {
+		kept = append(kept, listIndent+ref)
+	}
+	if !enable && !found {
+		return content, nil
+	}
+
+	var b strings.Builder
+	for i := 0; i <= start; i++ {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(lines[i])
+	}
+	// One-line empty list: host = [ ]; → expand when enabling
+	if start == end {
+		if !enable {
+			return content, nil
+		}
+		open := lines[start]
+		// replace trailing ]; or ] with multiline
+		idx := strings.LastIndex(open, "]")
+		if idx < 0 {
+			return "", errorf(ErrInvalid, "host %s list in hostExtras is not closed", host)
+		}
+		prefix := strings.TrimRight(open[:idx], " \t")
+		b.Reset()
+		for i := 0; i < start; i++ {
+			if i > 0 {
+				b.WriteByte('\n')
+			}
+			b.WriteString(lines[i])
+		}
+		if start > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(prefix)
+		b.WriteByte('\n')
+		b.WriteString(listIndent + ref)
+		b.WriteByte('\n')
+		b.WriteString(indent + "];")
+		for i := end + 1; i < len(lines); i++ {
+			b.WriteByte('\n')
+			b.WriteString(lines[i])
+		}
+		return b.String(), nil
+	}
+	for _, line := range kept {
+		b.WriteByte('\n')
+		b.WriteString(line)
+	}
+	b.WriteByte('\n')
+	b.WriteString(lines[end])
+	for i := end + 1; i < len(lines); i++ {
+		b.WriteByte('\n')
+		b.WriteString(lines[i])
+	}
+	return b.String(), nil
+}

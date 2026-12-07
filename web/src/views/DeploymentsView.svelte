@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte'
   import { bigText, frame, odometer } from '../lib/ascii'
+  import ColmenaPanel from '../components/deployments/ColmenaPanel.svelte'
   import DeployBadge from '../components/deployments/DeployBadge.svelte'
   import DeploySetup from '../components/deployments/DeploySetup.svelte'
   import FailureActions from '../components/deployments/FailureActions.svelte'
@@ -84,6 +85,7 @@
           </div>
         </div>
         <DeploySetup {ov} />
+        <ColmenaPanel />
       </section>
     {:else}
       <div class="tiles">
@@ -97,6 +99,8 @@
       </div>
 
       <Rollout {ov} />
+
+      <ColmenaPanel />
 
       <section class="section" aria-labelledby="machines-title">
         <h2 id="machines-title">Machines</h2>

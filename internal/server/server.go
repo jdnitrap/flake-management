@@ -99,6 +99,8 @@ var tokenRoutes = map[string]auth.Scope{
 	"GET /api/secrets": auth.ScopeRead, // names and keys, never a value
 	"GET /api/updates": auth.ScopeRead, "GET /api/hosts/{host}/dependencies": auth.ScopeRead, "GET /api/dependencies": auth.ScopeRead,
 	"GET /api/modules": auth.ScopeRead,
+	"GET /api/features": auth.ScopeRead,
+	"GET /api/mesh-secrets": auth.ScopeRead,
 
 	"PUT /api/file": auth.ScopeEdit, "POST /api/mkdir": auth.ScopeEdit, "POST /api/move": auth.ScopeEdit,
 	"POST /api/delete": auth.ScopeEdit, "POST /api/stage": auth.ScopeEdit, "POST /api/unstage": auth.ScopeEdit,
@@ -113,6 +115,7 @@ var tokenRoutes = map[string]auth.Scope{
 	"PUT /api/secrets": auth.ScopeEdit, "POST /api/secrets/delete": auth.ScopeEdit, "POST /api/secrets/reencrypt": auth.ScopeEdit,
 	"POST /api/updates/discard": auth.ScopeEdit,
 	"POST /api/modules":         auth.ScopeEdit, "POST /api/modules/{name}": auth.ScopeEdit, "POST /api/modules/{name}/delete": auth.ScopeEdit,
+	"POST /api/features/assign": auth.ScopeEdit,
 
 	"POST /api/push": auth.ScopeFull, // a push is a deploy
 	"POST /api/try":  auth.ScopeFull, "POST /api/try/end": auth.ScopeFull,
@@ -122,6 +125,10 @@ var tokenRoutes = map[string]auth.Scope{
 	// A machine key decides who can decrypt every secret.
 	"PUT /api/secrets/machines/{host}": auth.ScopeFull, "DELETE /api/secrets/machines/{host}": auth.ScopeFull,
 	"POST /api/hostkey": auth.ScopeFull, // connects from the server to any address
+	// Design B mesh-secret values and tokens.
+	"GET /api/mesh-secrets/secret": auth.ScopeFull,
+	"PUT /api/mesh-secrets/secret": auth.ScopeFull, "POST /api/mesh-secrets/secret/delete": auth.ScopeFull,
+	"PUT /api/mesh-secrets/token": auth.ScopeFull, "POST /api/mesh-secrets/token/delete": auth.ScopeFull,
 }
 
 func (s *Server) apiMux() *http.ServeMux {
@@ -286,6 +293,13 @@ func (s *Server) apiMux() *http.ServeMux {
 	}))
 	// Fleet modules: their packages and settings are edited as any managed file, at hosts/module:<name>.
 	api.HandleFunc("GET /api/modules", get(func(r *http.Request) (any, error) { return s.Svc.ListModules() }))
+	api.HandleFunc("GET /api/features", get(func(r *http.Request) (any, error) { return s.Svc.ListFeatures() }))
+	api.HandleFunc("POST /api/features/assign", post(func(r *http.Request, in struct {
+		Host, Feature string
+		Enable        bool
+	}) (any, error) {
+		return nil, s.Svc.SetHostFeature(in.Host, in.Feature, in.Enable)
+	}))
 	api.HandleFunc("POST /api/modules", post(func(r *http.Request, in struct{ Name, Description string }) (any, error) {
 		return s.Svc.CreateModule(in.Name, in.Description)
 	}))
@@ -381,6 +395,9 @@ func (s *Server) apiMux() *http.ServeMux {
 		return map[string]any{"targets": t}, err
 	}))
 	api.HandleFunc("POST /api/jobs", post(func(r *http.Request, in core.JobRequest) (any, error) {
+		if in.Kind == "colmena" && !core.MayDeploy(r.Context()) {
+			return nil, &core.Error{Kind: core.ErrForbidden, Msg: "a colmena job deploys; it needs a token with full scope"}
+		}
 		j, err := s.Svc.Jobs.Submit(r.Context(), in)
 		if err != nil {
 			return nil, err
@@ -428,6 +445,7 @@ func (s *Server) apiMux() *http.ServeMux {
 	s.deploymentRoutes(api)
 	s.notifyRoutes(api)
 	s.secretRoutes(api)
+	s.meshSecretRoutes(api)
 	s.updateRoutes(api)
 	s.isoRoutes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -483,7 +501,7 @@ func (s *Server) requireAuth(api *http.ServeMux) http.Handler {
 				writeError(w, http.StatusForbidden, fmt.Sprintf("this token's scope is %s; this route needs %s", t.Scope, need))
 				return
 			}
-			api.ServeHTTP(w, r.WithContext(core.WithCaller(r.Context(), core.Caller{Via: t.Via()})))
+			api.ServeHTTP(w, r.WithContext(core.WithCaller(r.Context(), core.Caller{Via: t.Via(), Scope: string(t.Scope)})))
 			return
 		}
 		c, err := r.Cookie(cookieName)
@@ -600,13 +618,20 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) info(r *http.Request) (any, error) {
 	st, err := s.Svc.Status(r.Context())
+	checkDNS := s.Svc.Jobs.CheckDNS
+	if checkDNS == nil {
+		checkDNS = []string{}
+	}
 	return map[string]any{
-		"root":   s.Svc.Repo.Dir,
-		"branch": st.Branch,
-		"author": fmt.Sprintf("%s <%s>", s.Svc.AuthorName, s.Svc.AuthorEmail),
-		"remote": s.Svc.Remote(r.Context()),
-		"web":    s.Svc.WebURL(r.Context()),
-		"light":  s.Svc.Jobs.Light(),
+		"root":        s.Svc.Repo.Dir,
+		"branch":      st.Branch,
+		"author":      fmt.Sprintf("%s <%s>", s.Svc.AuthorName, s.Svc.AuthorEmail),
+		"remote":      s.Svc.Remote(r.Context()),
+		"web":         s.Svc.WebURL(r.Context()),
+		"light":       s.Svc.Jobs.Light(),
+		"layout":      s.Svc.ResolveLayout(),
+		"checkDns":    checkDNS,
+		"meshSecrets": s.Svc.MeshSecrets != nil && s.Svc.MeshSecrets.Enabled(),
 	}, err
 }
 

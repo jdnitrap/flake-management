@@ -25,9 +25,17 @@ Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos
 - Top horizontal brand strip (not Olympus left rail)
 - Mark `◇` / kiln glyph instead of the snowflake
 
+## Phase 3 backend (done)
+
+- Feature list/assign: `ListFeatures` / `SetHostFeature` over `modules/features/**/*.nix` + `hostExtras` in `modules/computers.nix` (dendritic only); `GET /api/features`, `POST /api/features/assign`
+- Colmena jobs: `POST /api/jobs` kind `colmena` with `action` apply|build and `targets` (host or `@tag`); needs full scope; streams `colmena` CLI (`NIXMGR_COLMENA`)
+- Design B mesh-secrets admin API: `NIXMGR_MESH_SECRETS_DIR` / `services.nixos-manager.meshSecretsDir`; list/get/put/delete secrets and tokens under `secrets/common|hosts` and `tokens/`
+- DNS-aware checks: `NIXMGR_CHECK_DNS` / `services.nixos-manager.checks.dns` → `$NIXMGR_DATA/resolv.conf` + systemd `BindPaths` over `/etc/resolv.conf` for the service only
+- `GET /api/info` includes `layout`, `checkDns`, `meshSecrets`
+
 ## Still ahead
 
-- Feature browser UI, Colmena button, Design B secrets UI, DNS-aware checks
+- Feature browser UI, Colmena button, Design B secrets UI (frontend)
 - Cutover zenbook console package to this fork; merge flakebasic3 `dendritic-layout` → `main`
 
 Nix module / binary still use the `nixos-manager` service name for drop-in cutover compatibility.

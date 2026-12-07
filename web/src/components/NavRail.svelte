@@ -15,7 +15,8 @@
     { view: 'machines', label: 'Machines', icon: 'server', key: 'm' },
     { view: 'packages', label: 'Packages', icon: 'package', key: 'p' },
     { view: 'services', label: 'Services', icon: 'services', key: 's' },
-    { view: 'modules', label: 'Modules', icon: 'box', key: 'u' },
+    { view: 'modules', label: 'Modules', icon: 'layers', key: 'u' },
+    { view: 'features', label: 'Features', icon: 'box', key: 't' },
     { view: 'options', label: 'Options', icon: 'sliders', key: 'o' },
   ]
   const ops: { view: View; label: string; icon: IconName; key: string }[] = [

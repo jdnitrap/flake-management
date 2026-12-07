@@ -355,18 +355,24 @@ export async function refreshJobs() {
   if (app.jobs.some((j) => isActive(j.state))) jobTimer = setTimeout(refreshJobs, 2000)
 }
 
-const jobRunning: Record<string, string> = { check: 'Running the checks…', lock: 'Locking the flake inputs…', update: 'Updating the flake inputs…' }
+const jobRunning: Record<string, string> = {
+  check: 'Running the checks…',
+  lock: 'Locking the flake inputs…',
+  update: 'Updating the flake inputs…',
+  colmena: 'Running Colmena…',
+}
 const jobDone: Record<string, [string, string]> = {
   check: ['Checks passed', 'Checks failed'],
   lock: ['Flake inputs locked', 'Locking the flake inputs failed'],
   update: ['Flake inputs updated', 'Updating the flake inputs failed'],
   iso: ['Installer ISO ready', 'Building the installer ISO failed'],
+  colmena: ['Colmena finished', 'Colmena failed'],
 }
 
-/** Show a job's log: checks in Changes, installer ISOs in Machines, input updates and locks in Inputs. */
+/** Show a job's log: checks in Changes, installer ISOs in Machines, Colmena in Deployments, input updates and locks in Inputs. */
 export function showJob(id: string, kind = 'check') {
   app.inspect = { kind: 'job', id }
-  go(kind === 'check' ? '#/changes' : kind === 'iso' ? '#/machines' : '#/inputs')
+  go(kind === 'check' ? '#/changes' : kind === 'iso' ? '#/machines' : kind === 'colmena' ? '#/deployments' : '#/inputs')
 }
 
 /** Start a job; one toast follows it from start to finish. Resolves to the job id, '' on failure. */

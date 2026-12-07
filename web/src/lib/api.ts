@@ -4,7 +4,18 @@ import type { ConfigFormat, HomeConfig, KeyringEntry } from './apps'
 
 /** web: the repository's page on Forgejo, or '' when the remote has none. */
 /** light: light mode, where this server checks nothing before a commit or a push. */
-export type Info = { root: string; branch: string; author: string; remote: string; web: string; light: boolean }
+/** layout: olympus | dendritic | auto-detected value; checkDns: hosts to resolve before checks; meshSecrets: Design B secrets dir is configured. */
+export type Info = {
+  root: string
+  branch: string
+  author: string
+  remote: string
+  web: string
+  light: boolean
+  layout?: string
+  checkDns?: string[]
+  meshSecrets?: boolean
+}
 export type TreeEntry = { path: string; dir: boolean }
 export type FileData = { path: string; content: string; hash: string }
 export type Letter = '' | 'M' | 'A' | 'D' | 'R' | '?'
@@ -42,12 +53,14 @@ export type Target = { kind: 'nixos' | 'home' | 'darwin'; name: string; attr: st
 export type JobState = 'queued' | 'running' | 'passed' | 'failed'
 export type Job = {
   id: string
-  /** update-branch: nix flake update for a scheduled update, never in the working copy. iso: an installer ISO. */
-  kind: 'check' | 'lock' | 'update' | 'update-branch' | 'model' | 'options' | 'packages' | 'iso'
+  /** update-branch: nix flake update for a scheduled update, never in the working copy. iso: an installer ISO. colmena: apply or build via Colmena. */
+  kind: 'check' | 'lock' | 'update' | 'update-branch' | 'model' | 'options' | 'packages' | 'iso' | 'colmena'
   state: JobState
   /** The machine of an options index or an installer ISO. */
   host?: string
   targets?: string[] | null
+  /** Colmena: apply or build. */
+  action?: 'apply' | 'build'
   tree?: string
   /** A check of this commit, not of the staged changes; branch: where a push brought it. */
   commit?: string
@@ -62,6 +75,7 @@ export type JobRequest =
   | { kind: 'check'; commit: string }
   | { kind: 'lock' }
   | { kind: 'update'; inputs: string[] }
+  | { kind: 'colmena'; action: 'apply' | 'build'; targets: string[] }
 export type TokenScope = 'read' | 'edit' | 'full'
 export type Token = { id: string; name: string; scope: TokenScope; created: string; expires?: string; last_used: string }
 
@@ -501,7 +515,41 @@ export const api = {
   /** Stores every machine's own report token as its secret; returns the machines. */
   /** Each machine's report token as its secret: every machine with a key, or only hosts. */
   storeReportTokens: (hosts?: string[]) => post<{ hosts: string[] }>('/api/secrets/report-tokens', hosts ? { hosts } : {}).then((r) => r.hosts),
+
+  /** Dendritic features (modules/features + computers.nix assignment). */
+  features: () => get<{ features: DendriticFeature[] }>('/api/features').then((r) => r.features ?? []),
+  assignFeature: (host: string, feature: string, enable: boolean) =>
+    post<{ ok?: boolean } | DendriticFeature>('/api/features/assign', { host, feature, enable }),
+
+  meshSecrets: () => get<MeshSecretsStatus>('/api/mesh-secrets'),
+  meshSecretGet: (scope: MeshSecretScope, name: string, host?: string) =>
+    get<MeshSecretValue>('/api/mesh-secrets/secret', { scope, name, host }),
+  meshSecretPut: (body: { scope: MeshSecretScope; host?: string; name: string; value: string }) =>
+    request<void>('PUT', '/api/mesh-secrets/secret', body),
+  meshSecretDelete: (body: { scope: MeshSecretScope; host?: string; name: string }) =>
+    post<void>('/api/mesh-secrets/secret/delete', body),
+  meshTokenPut: (host: string, token: string) => request<void>('PUT', '/api/mesh-secrets/token', { host, token }),
+  meshTokenDelete: (host: string) => post<void>('/api/mesh-secrets/token/delete', { host }),
 }
+
+// ---- dendritic features (modules/features, assigned via computers.nix) ----
+
+export type DendriticFeature = { name: string; path: string; category: string; hosts: string[] }
+
+// ---- mesh secrets (Design B: NIXMGR_MESH_SECRETS_DIR) ----
+
+export type MeshSecretScope = 'common' | 'host'
+export type MeshSecretsStatus = {
+  enabled: boolean
+  dir?: string
+  healthy?: boolean
+  error?: string
+  common: string[]
+  hosts: Record<string, string[]>
+  /** Hostnames that have a mesh token stored (values never listed). */
+  tokens: string[]
+}
+export type MeshSecretValue = { name: string; value: string; scope: MeshSecretScope; host?: string }
 
 // ---- secrets (Settings) ----
 

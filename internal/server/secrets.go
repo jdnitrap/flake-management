@@ -2,6 +2,8 @@ package server
 
 import (
 	"net/http"
+
+	"github.com/TheOlympusCloud/nixos-manager/internal/core"
 )
 
 // secretRoutes add Settings → Secrets. Names and keys are for any reader;
@@ -40,5 +42,44 @@ func (s *Server) secretRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/secrets/report-tokens", post(func(r *http.Request, in struct{ Hosts []string }) (any, error) {
 		hosts, err := s.Svc.StoreReportTokens(r.Context(), in.Hosts...)
 		return map[string][]string{"hosts": hosts}, err
+	}))
+}
+
+// meshSecretRoutes add Design B admin API over the filesystem store.
+func (s *Server) meshSecretRoutes(api *http.ServeMux) {
+	m := s.Svc.MeshSecrets
+	if m == nil {
+		m = core.OpenMeshSecrets("")
+	}
+	api.HandleFunc("GET /api/mesh-secrets", get(func(r *http.Request) (any, error) { return m.Status(), nil }))
+	getSecret := get(func(r *http.Request) (any, error) {
+		q := r.URL.Query()
+		v, err := m.GetSecret(q.Get("scope"), q.Get("host"), q.Get("name"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"value": v}, nil
+	})
+	api.HandleFunc("GET /api/mesh-secrets/secret", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		getSecret(w, r)
+	})
+	api.HandleFunc("PUT /api/mesh-secrets/secret", post(func(r *http.Request, in struct {
+		Scope, Host, Name, Value string
+	}) (any, error) {
+		return nil, m.PutSecret(in.Scope, in.Host, in.Name, in.Value)
+	}))
+	api.HandleFunc("POST /api/mesh-secrets/secret/delete", post(func(r *http.Request, in struct {
+		Scope, Host, Name string
+	}) (any, error) {
+		return nil, m.DeleteSecret(in.Scope, in.Host, in.Name)
+	}))
+	api.HandleFunc("PUT /api/mesh-secrets/token", post(func(r *http.Request, in struct {
+		Host, Token string
+	}) (any, error) {
+		return nil, m.PutToken(in.Host, in.Token)
+	}))
+	api.HandleFunc("POST /api/mesh-secrets/token/delete", post(func(r *http.Request, in struct{ Host string }) (any, error) {
+		return nil, m.DeleteToken(in.Host)
 	}))
 }

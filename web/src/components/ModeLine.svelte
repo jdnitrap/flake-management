@@ -27,6 +27,7 @@
     packages: 'index the packages',
     values: 'read option values',
     iso: 'installer ISO of',
+    colmena: 'colmena',
   }
   function jobLine(j: Job) {
     const what = (KIND[j.kind] ?? j.kind) + (j.commit ? ' ' + j.commit.slice(0, 7) : j.targets?.length ? ' ' + j.targets.join(', ') : j.kind === 'iso' ? ' ' + j.host : '')

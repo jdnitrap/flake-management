@@ -1,6 +1,7 @@
 <script lang="ts">
   import ForgejoPanel from '../components/ForgejoPanel.svelte'
   import Icon from '../components/Icon.svelte'
+  import MeshSecretsPanel from '../components/MeshSecretsPanel.svelte'
   import NotificationsPanel from '../components/NotificationsPanel.svelte'
   import SecretsPanel from '../components/SecretsPanel.svelte'
   import Switch from '../components/Switch.svelte'
@@ -19,6 +20,7 @@
     [['g', 'p'], 'Packages'],
     [['g', 's'], 'Services'],
     [['g', 'u'], 'Modules'],
+    [['g', 't'], 'Features'],
     [['g', 'o'], 'Options'],
     [['g', 'a'], 'Health'],
     [['g', 'i'], 'Inputs'],
@@ -73,6 +75,14 @@
             <dd>{#if upstream}<span class="mono">{upstream}</span>{:else}<span class="muted">{remote ? 'Not pushed yet' : 'None'}</span>{/if}</dd>
             <dt>Commit author</dt>
             <dd><span>{app.info?.author}</span><span class="env">NIXMGR_AUTHOR_NAME, NIXMGR_AUTHOR_EMAIL</span></dd>
+            {#if app.info?.layout}
+              <dt>Layout</dt>
+              <dd><span class="mono">{app.info.layout}</span><span class="env">NIXMGR_LAYOUT</span></dd>
+            {/if}
+            {#if app.info?.checkDns?.length}
+              <dt>DNS checks</dt>
+              <dd><span class="mono">{app.info.checkDns.join(', ')}</span></dd>
+            {/if}
           </dl>
           <p class="muted gap">These come from the server’s environment variables (shown on the right) and change when it restarts with new values.</p>
           {#if remote && upstream}
@@ -108,6 +118,8 @@
         <NotificationsPanel />
 
         <SecretsPanel />
+
+        <MeshSecretsPanel />
 
         <div class="card" use:frame={{ title: 'API tokens' }}><TokensPanel /></div>
       </div>

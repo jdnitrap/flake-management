@@ -1,0 +1,228 @@
+package core
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// MeshSecrets is the Design B filesystem store (secrets + per-host tokens).
+// Dir empty disables the admin API.
+type MeshSecrets struct {
+	Dir string
+}
+
+var meshSecretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// OpenMeshSecrets returns a store rooted at dir. Empty dir means disabled.
+func OpenMeshSecrets(dir string) *MeshSecrets {
+	return &MeshSecrets{Dir: strings.TrimSpace(dir)}
+}
+
+func (m *MeshSecrets) Enabled() bool { return m != nil && m.Dir != "" }
+
+// MeshSecretsStatus is GET /api/mesh-secrets (names only, never values).
+type MeshSecretsStatus struct {
+	Enabled bool                `json:"enabled"`
+	Dir     string              `json:"dir,omitempty"`
+	Healthy bool                `json:"healthy"`
+	Error   string              `json:"error,omitempty"`
+	Common  []string            `json:"common"`
+	Hosts   map[string][]string `json:"hosts"`
+	Tokens  []string            `json:"tokens"` // hostnames that have a token file
+}
+
+func (m *MeshSecrets) Status() MeshSecretsStatus {
+	st := MeshSecretsStatus{Common: []string{}, Hosts: map[string][]string{}, Tokens: []string{}}
+	if !m.Enabled() {
+		return st
+	}
+	st.Enabled, st.Dir = true, m.Dir
+	fi, err := os.Stat(m.Dir)
+	if err != nil {
+		st.Error = err.Error()
+		return st
+	}
+	if !fi.IsDir() {
+		st.Error = m.Dir + " is not a directory"
+		return st
+	}
+	st.Healthy = true
+	st.Common, _ = m.listNames(filepath.Join(m.Dir, "secrets", "common"))
+	hostsDir := filepath.Join(m.Dir, "secrets", "hosts")
+	entries, err := os.ReadDir(hostsDir)
+	if err == nil {
+		for _, e := range entries {
+			if !e.IsDir() || !machineName.MatchString(e.Name()) {
+				continue
+			}
+			names, _ := m.listNames(filepath.Join(hostsDir, e.Name()))
+			st.Hosts[e.Name()] = names
+		}
+	}
+	tokDir := filepath.Join(m.Dir, "tokens")
+	entries, err = os.ReadDir(tokDir)
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !machineName.MatchString(e.Name()) {
+				continue
+			}
+			st.Tokens = append(st.Tokens, e.Name())
+		}
+		slices.Sort(st.Tokens)
+	}
+	return st
+}
+
+func (m *MeshSecrets) listNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return []string{}, nil
+		}
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() || !meshSecretName.MatchString(e.Name()) {
+			continue
+		}
+		names = append(names, e.Name())
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (m *MeshSecrets) require() error {
+	if !m.Enabled() {
+		return errorf(ErrInvalid, "mesh secrets are disabled (set NIXMGR_MESH_SECRETS_DIR)")
+	}
+	return nil
+}
+
+func (m *MeshSecrets) secretPath(scope, host, name string) (string, error) {
+	if err := m.require(); err != nil {
+		return "", err
+	}
+	if !meshSecretName.MatchString(name) {
+		return "", errorf(ErrInvalid, "invalid secret name %q", name)
+	}
+	switch scope {
+	case "common":
+		return filepath.Join(m.Dir, "secrets", "common", name), nil
+	case "host":
+		if !machineName.MatchString(host) {
+			return "", errorf(ErrInvalid, "invalid machine name %q", host)
+		}
+		return filepath.Join(m.Dir, "secrets", "hosts", host, name), nil
+	default:
+		return "", errorf(ErrInvalid, "scope must be common or host, not %q", scope)
+	}
+}
+
+func (m *MeshSecrets) tokenPath(host string) (string, error) {
+	if err := m.require(); err != nil {
+		return "", err
+	}
+	if !machineName.MatchString(host) {
+		return "", errorf(ErrInvalid, "invalid machine name %q", host)
+	}
+	return filepath.Join(m.Dir, "tokens", host), nil
+}
+
+// GetSecret returns one secret's value (admin).
+func (m *MeshSecrets) GetSecret(scope, host, name string) (string, error) {
+	p, err := m.secretPath(scope, host, name)
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", errorf(ErrNotFound, "no secret %s", name)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// PutSecret writes a secret (mode 0640).
+func (m *MeshSecrets) PutSecret(scope, host, name, value string) error {
+	p, err := m.secretPath(scope, host, name)
+	if err != nil {
+		return err
+	}
+	if value == "" {
+		return errorf(ErrInvalid, "a secret value is required")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		return err
+	}
+	return writeFileMode(p, []byte(value), 0o640)
+}
+
+// DeleteSecret removes one secret file.
+func (m *MeshSecrets) DeleteSecret(scope, host, name string) error {
+	p, err := m.secretPath(scope, host, name)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); errors.Is(err, fs.ErrNotExist) {
+		return errorf(ErrNotFound, "no secret %s", name)
+	} else {
+		return err
+	}
+}
+
+// PutToken writes a host bearer token (mode 0600).
+func (m *MeshSecrets) PutToken(host, token string) error {
+	p, err := m.tokenPath(host)
+	if err != nil {
+		return err
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || strings.ContainsAny(token, "\r\n\x00") {
+		return errorf(ErrInvalid, "paste the token alone, one line")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	return writeFileMode(p, []byte(token+"\n"), 0o600)
+}
+
+// DeleteToken removes a host token file.
+func (m *MeshSecrets) DeleteToken(host string) error {
+	p, err := m.tokenPath(host)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); errors.Is(err, fs.ErrNotExist) {
+		return errorf(ErrNotFound, "no token for %s", host)
+	} else {
+		return err
+	}
+}
+
+func writeFileMode(path string, data []byte, mode fs.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}

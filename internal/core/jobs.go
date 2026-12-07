@@ -51,6 +51,13 @@ type Jobs struct {
 	// touches without building them (checks.build = false): each machine
 	// builds itself when comin deploys it.
 	EvalOnly bool
+	// Colmena is the colmena binary (NIXMGR_COLMENA); default "colmena".
+	Colmena string
+	// CheckDNS are public resolvers (NIXMGR_CHECK_DNS) written to DataDir/resolv.conf
+	// so the service's BindPaths can override dns-lock for nix/colmena.
+	CheckDNS []string
+	// DataDir is NIXMGR_DATA; used for check-time resolv.conf when CheckDNS is set.
+	DataDir string
 
 	light    atomic.Bool // light mode (light.go)
 	modePath string      // where SetLight saves it; "" keeps it in memory only
@@ -94,7 +101,8 @@ func newJobs(repo *Repo) *Jobs {
 //     system they change compared with what is pushed, then a dry build of each target
 //     attribute; or, with Commit, the same for a commit (see CheckCommit);
 //   - "lock": nix flake lock of the working copy;
-//   - "update": nix flake update of Inputs (all when empty) of the working copy.
+//   - "update": nix flake update of Inputs (all when empty) of the working copy;
+//   - "colmena": colmena apply|build --on Targets --flake <working copy>.
 //
 // The server's own work adds "update-branch": nix flake update of every input
 // of a commit's tree, whose flake.lock becomes the job's Result (updates.go).
@@ -105,6 +113,8 @@ type JobRequest struct {
 	Host    string   `json:"host,omitempty"`  // options index jobs
 	Names   []string `json:"names,omitempty"` // option value jobs
 	Hosts   []string `json:"hosts,omitempty"`
+	// Action is colmena's subcommand: apply (default) or build.
+	Action string `json:"action,omitempty"`
 	// Commit is a commit to check instead of the staged changes: a full SHA.
 	Commit string `json:"commit,omitempty"`
 	// Branch is the branch a webhook saw Commit pushed to. Never from a client.
@@ -142,6 +152,7 @@ type JobInfo struct {
 	Targets  []string      `json:"targets"`
 	Inputs   []string      `json:"inputs,omitempty"`
 	Host     string        `json:"host,omitempty"` // an options index's or an installer ISO's machine
+	Action   string        `json:"action,omitempty"`
 	Tree     string        `json:"tree,omitempty"`
 	Commit   string        `json:"commit,omitempty"` // a check of a commit, not of the staged changes
 	Branch   string        `json:"branch,omitempty"` // the branch a webhook saw Commit pushed to
@@ -196,7 +207,7 @@ func (j *Job) Done() <-chan struct{} { return j.done }
 func (j *Job) Info(withOutput bool) JobInfo {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	info := JobInfo{ID: j.ID, Kind: j.Req.Kind, State: j.state, Targets: j.Req.Targets, Inputs: j.Req.Inputs, Host: j.Req.Host, Tree: j.tree, Commit: j.Req.Commit, Branch: j.Req.Branch,
+	info := JobInfo{ID: j.ID, Kind: j.Req.Kind, State: j.state, Targets: j.Req.Targets, Inputs: j.Req.Inputs, Host: j.Req.Host, Action: j.Req.Action, Tree: j.tree, Commit: j.Req.Commit, Branch: j.Req.Branch,
 		Started: j.started, Finished: j.finished, Summary: j.summary}
 	if info.Targets == nil {
 		info.Targets = []string{}
@@ -220,7 +231,10 @@ func (j *Job) finish(passed bool) {
 	close(j.done)
 }
 
-var inputName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_'-]*$`)
+var (
+	inputName     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_'-]*$`)
+	colmenaTarget = regexp.MustCompile(`^@?[A-Za-z0-9]([A-Za-z0-9_-]{0,61}[A-Za-z0-9])?$`)
+)
 
 // Submit validates and queues a job. A check records the staged tree and the
 // tree a push lands on now, so later staging or fetching does not change what
@@ -265,8 +279,24 @@ func (js *Jobs) Submit(ctx context.Context, req JobRequest) (*Job, error) {
 				return nil, errorf(ErrInvalid, "invalid input name %q", in)
 			}
 		}
+	case "colmena":
+		switch req.Action {
+		case "", "apply":
+			req.Action = "apply"
+		case "build":
+		default:
+			return nil, errorf(ErrInvalid, "colmena action must be apply or build, not %q", req.Action)
+		}
+		if len(req.Targets) == 0 {
+			return nil, errorf(ErrInvalid, "colmena needs at least one target (a hostname or @tag)")
+		}
+		for _, t := range req.Targets {
+			if !colmenaTarget.MatchString(t) {
+				return nil, errorf(ErrInvalid, "invalid colmena target %q (hostname or @tag)", t)
+			}
+		}
 	default:
-		return nil, errorf(ErrInvalid, "unknown job kind %q (want check, lock or update)", req.Kind)
+		return nil, errorf(ErrInvalid, "unknown job kind %q (want check, lock, update or colmena)", req.Kind)
 	}
 	js.mu.Lock()
 	defer js.mu.Unlock()
@@ -434,6 +464,7 @@ func (js *Jobs) nixArgs(args ...string) []string {
 // nixCmd runs nix with args (nixArgs included). When ctx ends, nix and what it
 // started are killed, and Wait returns even if a child keeps the output open.
 func (js *Jobs) nixCmd(ctx context.Context, args ...string) *exec.Cmd {
+	js.EnsureCheckResolv()
 	cmd := exec.CommandContext(ctx, js.Nix, args...)
 	ownGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
@@ -443,7 +474,7 @@ func (js *Jobs) nixCmd(ctx context.Context, args ...string) *exec.Cmd {
 func (js *Jobs) run(job *Job) error {
 	timeout := jobTimeout
 	switch job.Req.Kind {
-	case "check":
+	case "check", "colmena":
 		timeout = checkTimeout
 	case "iso":
 		timeout = isoTimeout
@@ -463,6 +494,8 @@ func (js *Jobs) run(job *Job) error {
 		return js.runValues(ctx, job)
 	case "system":
 		return js.runSystems(ctx, job)
+	case "colmena":
+		return js.runColmena(ctx, job)
 	}
 	var dir string
 	var steps [][]string
@@ -531,6 +564,69 @@ func (js *Jobs) step(ctx context.Context, job *Job, dir string, args []string) e
 		return fmt.Errorf("failed: %v", err)
 	}
 	return nil
+}
+
+func (js *Jobs) colmenaBin() string {
+	if js.Colmena != "" {
+		return js.Colmena
+	}
+	if v := os.Getenv("NIXMGR_COLMENA"); v != "" {
+		return v
+	}
+	return "colmena"
+}
+
+// runColmena runs colmena apply|build --on <targets> --flake <repo>.
+func (js *Jobs) runColmena(ctx context.Context, job *Job) error {
+	js.EnsureCheckResolv()
+	bin := js.colmenaBin()
+	action := job.Req.Action
+	if action == "" {
+		action = "apply"
+	}
+	on := strings.Join(job.Req.Targets, ",")
+	flake := js.Repo.Dir
+	args := []string{action, "--on", on, "--flake", flake}
+	fmt.Fprintf(job, "$ %s %s\n", bin, strings.Join(args, " "))
+	cmd := exec.CommandContext(ctx, bin, args...)
+	ownGroup(cmd)
+	cmd.WaitDelay = 5 * time.Second
+	cmd.Dir = flake
+	cmd.Stdout, cmd.Stderr = job, job
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return errors.New("stopped: the job ran out of time")
+		}
+		return fmt.Errorf("failed: %v", err)
+	}
+	fmt.Fprintln(job, "\nAll steps passed.")
+	return nil
+}
+
+// EnsureCheckResolv writes DataDir/resolv.conf when CheckDNS is set (for BindPaths).
+func (js *Jobs) EnsureCheckResolv() {
+	if len(js.CheckDNS) == 0 || js.DataDir == "" {
+		return
+	}
+	var b strings.Builder
+	for _, ip := range js.CheckDNS {
+		fmt.Fprintf(&b, "nameserver %s\n", ip)
+	}
+	path := filepath.Join(js.DataDir, "resolv.conf")
+	_ = os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// ParseCheckDNS splits NIXMGR_CHECK_DNS (comma-separated IPs).
+func ParseCheckDNS(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // Target is a buildable flake output that a check can dry-build.

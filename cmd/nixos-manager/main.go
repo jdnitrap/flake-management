@@ -46,6 +46,10 @@ Environment:
   NIXMGR_EVAL_JOBS machines evaluated at once (default 2, or 1 on a single CPU; about 1 GB each)
   NIXMGR_CHECK_BUILD   0: checks evaluate and dry-build the changed machines, which build
                    themselves when comin deploys (default 1: checks build them here)
+  NIXMGR_CHECK_DNS comma-separated resolvers for checks (writes $NIXMGR_DATA/resolv.conf)
+  NIXMGR_COLMENA   colmena binary (default colmena)
+  NIXMGR_MESH_SECRETS_DIR  Design B secrets store (disabled when empty)
+  NIXMGR_LAYOUT    olympus|dendritic|auto (default auto)
   NIXMGR_TRUSTED_PROXIES   reverse proxies besides loopback (addresses or CIDR ranges) whose
                    X-Forwarded-For names the client for the login limits
   TZ               time zone of the update schedule (default the system's, else UTC)
@@ -139,6 +143,10 @@ func run() error {
 		svc.Layout = layout
 	}
 	svc.Jobs.Nix, svc.Jobs.Nixfmt = env("NIXMGR_NIX", "nix"), env("NIXMGR_NIXFMT", "nixfmt")
+	svc.Jobs.Colmena = env("NIXMGR_COLMENA", "colmena")
+	svc.Jobs.DataDir = data
+	svc.Jobs.CheckDNS = core.ParseCheckDNS(os.Getenv("NIXMGR_CHECK_DNS"))
+	svc.Jobs.EnsureCheckResolv()
 	if evalJobs > 0 {
 		svc.Jobs.EvalJobs = evalJobs
 	}
@@ -163,6 +171,7 @@ func run() error {
 	svc.Deploys.Systems = svc.Jobs             // what each machine should run, to compare with what it says it runs
 	svc.Secrets = core.OpenSecrets(data, repo) // sops, age-keygen and ssh-to-age from PATH
 	svc.Secrets.ModulesOn = svc.Jobs.ModulesOn // who gets each fleet module's secrets
+	svc.MeshSecrets = core.OpenMeshSecrets(os.Getenv("NIXMGR_MESH_SECRETS_DIR"))
 	notifier, err := core.OpenNotifier(data, svc)
 	if err != nil {
 		return err

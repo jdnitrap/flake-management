@@ -353,6 +353,28 @@ func TestLockAndUpdateRunOnAnExport(t *testing.T) {
 	}
 }
 
+func TestColmenaSubmitValidation(t *testing.T) {
+	s := NewService(newRepo(t))
+	ctx := context.Background()
+	_, err := s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Action: "reboot", Targets: []string{"web"}})
+	isErr(t, err, ErrInvalid)
+	_, err = s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Targets: nil})
+	isErr(t, err, ErrInvalid)
+	_, err = s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Targets: []string{"../x"}})
+	isErr(t, err, ErrInvalid)
+	j, err := s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Action: "build", Targets: []string{"web", "@fleet"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Req.Action != "build" || len(j.Req.Targets) != 2 {
+		t.Fatalf("%+v", j.Req)
+	}
+	j, err = s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Targets: []string{"ilenovo"}})
+	if err != nil || j.Req.Action != "apply" {
+		t.Fatalf("default action: %+v %v", j.Req, err)
+	}
+}
+
 // A new repository has nothing tracked yet (the starter flake is written but
 // not staged), and must still lock before its first check.
 func TestLockANewRepository(t *testing.T) {

@@ -131,6 +131,31 @@ in
       '';
     };
 
+    checks.dns = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [
+        "9.9.9.9"
+        "1.1.1.1"
+      ];
+      description = ''
+        Public DNS resolvers for this service's nix and colmena jobs (`NIXMGR_CHECK_DNS`).
+        When non-empty, a resolv.conf with these nameservers is written under `dataDir` and
+        bind-mounted over `/etc/resolv.conf` inside the service only, so fleet dns-lock does not
+        block flake input fetches while the host keeps its locked resolver.
+      '';
+    };
+
+    meshSecretsDir = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "/var/lib/fleet-secrets";
+      description = ''
+        Design B mesh-secrets store root (`NIXMGR_MESH_SECRETS_DIR`). Empty/null disables the
+        admin API. Layout: `secrets/common/<name>`, `secrets/hosts/<host>/<name>`, `tokens/<host>`.
+      '';
+    };
+
     layout = mkOption {
       type = types.enum [
         "auto"
@@ -169,6 +194,8 @@ in
       group = "nixos-manager";
       home = cfg.dataDir;
       description = "nixos-manager";
+      # Design B store is owned by fleet-secrets when the sidecar feature is on.
+      extraGroups = lib.optional (cfg.meshSecretsDir != null && config.users.groups ? fleet-secrets) "fleet-secrets";
     };
     users.groups.nixos-manager = { };
 
@@ -211,6 +238,7 @@ in
         config.nix.package
         pkgs.git
         pkgs.openssh
+        pkgs.colmena
       ];
       environment = {
         NIXMGR_AUTHOR_NAME = cfg.author.name;
@@ -224,6 +252,12 @@ in
       // lib.optionalAttrs (cfg.remote != null) { NIXMGR_REMOTE = cfg.remote; }
       // lib.optionalAttrs (!cfg.checks.build) { NIXMGR_CHECK_BUILD = "0"; }
       // lib.optionalAttrs (cfg.layout != "auto") { NIXMGR_LAYOUT = cfg.layout; }
+      // lib.optionalAttrs (cfg.checks.dns != [ ]) {
+        NIXMGR_CHECK_DNS = lib.concatStringsSep "," cfg.checks.dns;
+      }
+      // lib.optionalAttrs (cfg.meshSecretsDir != null) {
+        NIXMGR_MESH_SECRETS_DIR = cfg.meshSecretsDir;
+      }
       // cfg.extraEnvironment;
 
       serviceConfig = {
@@ -264,6 +298,29 @@ in
         ];
         CapabilityBoundingSet = "";
         SystemCallArchitectures = "native";
+      }
+      // lib.optionalAttrs (cfg.checks.dns != [ ]) {
+        # Source file is created by tmpfiles; ExecStartPre fills nameservers; bind overlays host dns-lock.
+        BindPaths = [ "${cfg.dataDir}/resolv.conf:/etc/resolv.conf" ];
+        ExecStartPre = [
+          "+${pkgs.writeShellScript "nixos-manager-check-resolv" ''
+            set -eu
+            printf '%s\n' ${lib.escapeShellArgs (map (ip: "nameserver ${ip}") cfg.checks.dns)} > ${lib.escapeShellArg cfg.dataDir}/resolv.conf
+            chown nixos-manager:nixos-manager ${lib.escapeShellArg cfg.dataDir}/resolv.conf
+            chmod 644 ${lib.escapeShellArg cfg.dataDir}/resolv.conf
+          ''}"
+        ];
+      }
+      // lib.optionalAttrs (cfg.meshSecretsDir != null) {
+        ReadWritePaths = [ cfg.meshSecretsDir ];
+      };
+    };
+
+    systemd.tmpfiles.settings = lib.mkIf (cfg.checks.dns != [ ]) {
+      nixos-manager-check-dns."${cfg.dataDir}/resolv.conf".f = {
+        user = "nixos-manager";
+        group = "nixos-manager";
+        mode = "0644";
       };
     };
   };
