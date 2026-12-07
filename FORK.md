@@ -33,9 +33,12 @@ Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos
 - DNS-aware checks: `NIXMGR_CHECK_DNS` / `services.nixos-manager.checks.dns` → `$NIXMGR_DATA/resolv.conf` + systemd `BindPaths` over `/etc/resolv.conf` for the service only
 - `GET /api/info` includes `layout`, `checkDns`, `meshSecrets`
 
-## Still ahead
+## Phase 3 UI (done)
 
-- Feature browser UI, Colmena button, Design B secrets UI (frontend)
-- Cutover zenbook console package to this fork; merge flakebasic3 `dendritic-layout` → `main`
+- Features view (`#/features`, `g t`), Colmena panel on Deployments, Mesh Secrets panel in Settings
 
-Nix module / binary still use the `nixos-manager` service name for drop-in cutover compatibility.
+## Cutover
+
+- Zenbook flakebasic input `nixos-manager` → `github:jdnitrap/flake-management`
+- Module/binary still `services.nixos-manager` / `nixos-manager` for drop-in compatibility
+
