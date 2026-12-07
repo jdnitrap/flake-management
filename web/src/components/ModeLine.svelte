@@ -11,7 +11,7 @@
   const repoName = $derived.by(() => {
     const remote = app.info?.remote.replace(/\.git$/, '').replace(/\/+$/, '') ?? ''
     const fromRemote = remote.split(/[/:]/).slice(-2).join('/')
-    return fromRemote || app.info?.root.split('/').filter(Boolean).pop() || 'nixos-manager'
+    return fromRemote || app.info?.root.split('/').filter(Boolean).pop() || 'flake-management'
   })
   const branch = $derived(app.status?.branch || app.info?.branch || '')
   const count = (s: string) => health.insights?.filter((i) => i.severity === s).length ?? 0
@@ -61,7 +61,7 @@
 </script>
 
 <footer class="modeline">
-  <b class="mode">λ {repoName}</b>
+  <b class="mode">◇ {repoName}</b>
   {#if branch}<span><Icon name="branch" /> {branch}</span>{/if}
   {#if health.insights}
     <a class="counts" href="#/health" title="Errors, warnings and suggestions on Health">
@@ -78,18 +78,19 @@
     display: flex;
     flex: none;
     gap: 3ch;
+    width: 100%;
     height: var(--lh);
     padding: 0 1ch;
     overflow: hidden;
     color: var(--fg-muted);
     white-space: nowrap;
-    background: var(--bg-hover);
+    border-top: 1px solid var(--line);
+    background: var(--bg-rail);
   }
   .mode {
-    margin-left: -1ch;
     padding: 0 1ch;
     color: var(--on-accent);
-    background: var(--accent);
+    background: var(--accent-fill);
   }
   .counts {
     color: inherit;

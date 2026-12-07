@@ -38,7 +38,7 @@
     <pre class="art err" aria-hidden="true">{broken}</pre>
     {#if noNix}
       <h2>Nix is not installed on the server</h2>
-      <p>nixos-manager evaluates the flake with Nix to show what each machine runs. Install Nix where the server runs (or use the container image, which includes it), then restart nixos-manager.</p>
+      <p>Flake Management evaluates the flake with Nix to show what each machine runs. Install Nix where the server runs (or use the container image, which includes it), then restart the console.</p>
     {:else}
       <h2>The flake does not evaluate</h2>
       <p>Nix could not list the machines of the working copy. Fix the error below in Code, then run the checks.</p>

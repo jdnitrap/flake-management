@@ -21,7 +21,7 @@
   const endpoint = `${location.origin}/mcp`
   const config = $derived(
     JSON.stringify(
-      { mcpServers: { 'nixos-manager': { type: 'http', url: endpoint, headers: { Authorization: `Bearer ${created?.token ?? '<token>'}` } } } },
+      { mcpServers: { 'flake-management': { type: 'http', url: endpoint, headers: { Authorization: `Bearer ${created?.token ?? '<token>'}` } } } },
       null,
       2,
     ),

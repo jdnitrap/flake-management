@@ -1,8 +1,6 @@
-/* Cellwork: the console drawn in characters on one grid (design/ascii/README.md is the specification).
-   Three rules hold everywhere:
-   1. Every size is a whole number of cells: 1ch wide, one --lh row tall. No pixel paddings.
-   2. Every line, corner, icon, meter and shadow is a glyph. Frames are drawn by lib/ascii.ts (use:frame).
-   3. Everything that moves steps on the one 80 ms clock in lib/ascii.ts. No CSS transitions or keyframes. */
+/* Flake Management — Ember Atelier.
+   Keeps the cell grid (ch / --lh) and ascii frames, but drops the Olympus Nix-blue
+   “Cellwork” look for a warm copper-on-ink atelier palette. */
 
 @font-face {
   font-family: 'Cell Mono';
@@ -15,117 +13,113 @@
   src: url('./fonts/DejaVuSansMono-Bold.subset.woff2') format('woff2');
 }
 
-/* Night: the default. A dark screen lit in bone white and the two blues of the Nix snowflake. */
+/* Night: ink plum floor, parchment text, copper ember accent. */
 :root {
-  /* The screen, back to front. */
-  --bg-deep: #06080d;
-  --bg: #0a0d15;
-  --bg-side: #0a0d15;
-  --bg-raised: #10141f;
-  --bg-hover: #171d2c;
-  --bg-active: #1f273b;
-  --bg-input: #131826;
-  --bg-rail: #0a0d15;
-  /* Glyph strokes: frames, rules, the dot grid. */
-  --border: #333b54;
-  --line: #3d4763;
-  --line-strong: #6b78a0;
-  --shade: #222838; /* the ░ cast by a lifted frame */
+  --bg-deep: #0c0809;
+  --bg: #140e10;
+  --bg-side: #120c0e;
+  --bg-raised: #1c1417;
+  --bg-hover: #2a1c20;
+  --bg-active: #3a262c;
+  --bg-input: #1a1215;
+  --bg-rail: #100b0d;
 
-  /* Text. Every one holds 4.5:1 or more on every screen colour above. */
-  --fg: #d3cfc3;
-  --fg-strong: #f6f2e6;
-  --fg-muted: #a6abbb;
-  --fg-faint: #8f95ab;
+  --border: #4a343a;
+  --line: #5c4248;
+  --line-strong: #a87868;
+  --shade: #2a1c20;
 
-  /* The snowflake's light blue is the accent; its dark blue is for fills. */
-  --accent: #7ebae4;
-  --accent-strong: #a5d2f2;
-  --accent-hover: #a5d2f2;
-  --accent-fill: #5277c3;
-  --on-accent: #06080d;
+  --fg: #e8ddd0;
+  --fg-strong: #fff6eb;
+  --fg-muted: #b8a79a;
+  --fg-faint: #8f7e74;
 
-  --green: #8dd28a;
-  --red: #ff7468;
-  --yellow: #f0b950;
-  --blue: #7ebae4;
-  --purple: #b9a0f5;
-  --cyan: #6fd2c6;
-  --mark: #f0b950;
-  --danger: #ff7468;
-  --danger-hover: #ff9c93;
+  /* Copper ember — not Nix snowflake blue. */
+  --accent: #e8a06a;
+  --accent-strong: #f0c08a;
+  --accent-hover: #f0c08a;
+  --accent-fill: #b85c38;
+  --on-accent: #140e10;
 
-  --g-services: #6fd2c6;
-  --g-programs: #b9a0f5;
-  --g-virtualisation: #f08fb6;
-  --g-hardware: #f09a5e;
+  --green: #8fbf7a;
+  --red: #e8786a;
+  --yellow: #e8c070;
+  --blue: #7a9eb8;
+  --purple: #c49ad8;
+  --cyan: #7ab8a8;
+  --mark: #e8a06a;
+  --danger: #e8786a;
+  --danger-hover: #f0a090;
 
-  --grid: #1b2131;
-  --grid-major: #2b3247;
-  --scrim: rgb(3 4 8 / 0.72);
-  --glow: 0 0 12px rgb(126 186 228 / 0.45); /* phosphor bloom, pixel headlines only */
-  --bars: none; /* the greenbar of the print theme */
+  --g-services: #7ab8a8;
+  --g-programs: #c49ad8;
+  --g-virtualisation: #e090b0;
+  --g-hardware: #e8a06a;
+
+  --grid: #24181c;
+  --grid-major: #3a282e;
+  --scrim: rgb(8 4 5 / 0.78);
+  --glow: 0 0 14px rgb(232 160 106 / 0.4);
+  --bars: none;
   --surface: var(--bg-raised);
 
-  /* The cell. Everything is sized in whole cells: 1ch wide, 1 --lh tall. */
   --mono: 'Cell Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
   --sans: var(--mono);
   --fs: 14px;
   --lh: 17px;
 
-  /* The one clock: every animation steps on this beat (lib/ascii.ts). */
   --tick: 80ms;
 
   color-scheme: dark;
 }
 
-/* Print: the same console on continuous greenbar paper, for daylight. */
+/* Print: warm parchment atelier for daylight — copper ink, not Olympus blue greenbar. */
 [data-theme='print'] {
-  --bg-deep: #e3e0d2;
-  --bg: #f3f1e7;
-  --bg-side: #f3f1e7;
-  --bg-raised: #faf8f0;
-  --bg-hover: #e4e7d6;
-  --bg-active: #d3dcc6;
-  --bg-input: #fdfcf7;
-  --bg-rail: #f3f1e7;
-  --border: #c9c6b6;
-  --line: #a3a696;
-  --line-strong: #666c62;
-  --shade: #cfd0c0;
+  --bg-deep: #e8dcc8;
+  --bg: #f6efe3;
+  --bg-side: #f3eadc;
+  --bg-raised: #fbf6ee;
+  --bg-hover: #ebe0d0;
+  --bg-active: #e0d0bc;
+  --bg-input: #fffdf8;
+  --bg-rail: #efe6d6;
+  --border: #c9b8a0;
+  --line: #a89078;
+  --line-strong: #6e5644;
+  --shade: #d8c8b4;
 
-  --fg: #23272e;
-  --fg-strong: #0e1114;
-  --fg-muted: #4a4f55;
-  --fg-faint: #5a5f63;
+  --fg: #2a221c;
+  --fg-strong: #140e0a;
+  --fg-muted: #5a4a3c;
+  --fg-faint: #7a6a58;
 
-  --accent: #264f9c;
-  --accent-strong: #1c3d7c;
-  --accent-hover: #1c3d7c;
-  --accent-fill: #264f9c;
-  --on-accent: #faf8f0;
+  --accent: #b85c38;
+  --accent-strong: #8f4028;
+  --accent-hover: #8f4028;
+  --accent-fill: #b85c38;
+  --on-accent: #fff8f0;
 
-  --green: #1f6338;
-  --red: #a32a22;
-  --yellow: #6e4f00;
-  --blue: #264f9c;
-  --purple: #5f3fa0;
-  --cyan: #0d5c64;
-  --mark: #6e4f00;
-  --danger: #a32a22;
-  --danger-hover: #7f1f19;
+  --green: #3d6b38;
+  --red: #a83228;
+  --yellow: #8a6200;
+  --blue: #4a6a88;
+  --purple: #7a5088;
+  --cyan: #3a6e68;
+  --mark: #b85c38;
+  --danger: #a83228;
+  --danger-hover: #7f241c;
 
-  --g-services: #0d5c64;
-  --g-programs: #5f3fa0;
+  --g-services: #3a6e68;
+  --g-programs: #7a5088;
   --g-virtualisation: #91305f;
-  --g-hardware: #84400f;
+  --g-hardware: #b85c38;
 
-  --grid: #dcdccb;
-  --grid-major: #c3c6b3;
-  --scrim: rgb(60 58 44 / 0.5);
+  --grid: #e4d8c4;
+  --grid-major: #d0c0a8;
+  --scrim: rgb(60 48 36 / 0.5);
   --glow: none;
-  /* Two rows tinted, two rows plain, locked to the cell grid. */
-  --bars: repeating-linear-gradient(to bottom, rgb(48 128 78 / 0.075) 0 calc(var(--lh) * 2), transparent 0 calc(var(--lh) * 4));
+  /* Soft copper wash on the cell grid. */
+  --bars: repeating-linear-gradient(to bottom, rgb(184 92 56 / 0.06) 0 calc(var(--lh) * 2), transparent 0 calc(var(--lh) * 4));
 
   color-scheme: light;
 }
@@ -203,14 +197,14 @@ th {
   font-weight: 700;
   color: var(--fg-strong);
 }
-/* A section heading: bold caps after an accent ▌. */
+/* A section heading: bold caps after a copper diamond. */
 h2 {
   text-transform: uppercase;
 }
 h2::before {
   margin-right: 1ch;
   color: var(--accent);
-  content: '▌';
+  content: '◇';
 }
 i,
 em {

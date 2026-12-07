@@ -119,8 +119,8 @@
     <Scene chapter={sceneChapter} t={reducedMotion ? (sceneChapter === 'hero' ? 0 : 1) : sceneT} visible={sceneVisible} machines={MACHINES} />
 
     <header class="nav">
-      <a class="brand" href="#top" onclick={(e) => (e.preventDefault(), scrollTo('hero'))} aria-label="nixos-manager, back to the top">
-        <Icon name="mark" /> <span>nixos-manager</span>
+      <a class="brand" href="#top" onclick={(e) => (e.preventDefault(), scrollTo('hero'))} aria-label="Flake Management, back to the top">
+        <Icon name="mark" /> <span>Flake Management</span>
       </a>
       <span class="spacer"></span>
       <nav class="links" aria-label="Chapters">
@@ -152,7 +152,7 @@
           {:else if s.id === 'drift'}
             <div class="stage">
               <div class="copy">
-                <p class="eyebrow warn"><b aria-hidden="true">▌</b> The challenge</p>
+                <p class="eyebrow warn"><b aria-hidden="true">◇</b> The challenge</p>
                 <Headline lines={[['Machines set up'], ['by hand'], ['drift apart.', 'warn']]} />
                 <p class="lede">
                   A version pinned here, a tweak forgotten there, an update that broke at two in the morning and cannot be undone. Every box ends up subtly different, and
@@ -168,7 +168,7 @@
           {:else if s.id === 'assemble'}
             <div class="stage">
               <div class="copy">
-                <p class="eyebrow"><b aria-hidden="true">▌</b> The NixOS way</p>
+                <p class="eyebrow"><b aria-hidden="true">◇</b> The NixOS way</p>
                 <Headline lines={[['Declare it once.'], ['Build it the same,', 'acc'], ['everywhere.', 'acc']]} />
                 <p class="lede">
                   Every package is built from a pure description into <b>/nix/store/&lt;hash&gt;-name</b>. The same input gives the same result, on every machine, every
@@ -197,10 +197,10 @@
           {:else if s.id === 'orbit'}
             <div class="stage">
               <div class="copy">
-                <p class="eyebrow"><b aria-hidden="true">▌</b> The fleet</p>
+                <p class="eyebrow"><b aria-hidden="true">◇</b> The fleet</p>
                 <Headline lines={[['Your machines,'], ['in orbit.', 'acc']]} />
                 <p class="lede">
-                  nixos-manager evaluates every machine from the flake and shows the fleet as a living map: what each one runs, where it comes from, and why.
+                  Flake Management evaluates every machine from the flake and shows the fleet as a living map: what each one runs, where it comes from, and why.
                 </p>
                 <ul class="fleet" aria-label="The example fleet">
                   {#each FLEET as [name, arch, roles] (name)}
@@ -213,7 +213,7 @@
             <div class="stage bp-stage">
               <Blueprint t={scrub(i)} />
               <div class="bp-head">
-                <p class="eyebrow"><b aria-hidden="true">▌</b> The blueprint</p>
+                <p class="eyebrow"><b aria-hidden="true">◇</b> The blueprint</p>
                 <h2 class="statement">Drawn, connected, checked.</h2>
                 <p class="bp-sub">The configuration graph of the fleet, evaluated node by node.</p>
               </div>
@@ -222,7 +222,7 @@
             <div class="pin">
               <div class="stage console-stage">
                 <div class="copy">
-                  <p class="eyebrow"><b aria-hidden="true">▌</b> The console</p>
+                  <p class="eyebrow"><b aria-hidden="true">◇</b> The console</p>
                   <Headline lines={[['Visual.'], ['Reliable.'], ['Yours.', 'acc']]} />
                   <p class="lede">
                     Change packages and options by clicking. Every edit lands in a per-machine <b>managed.json</b>; every change is checked on exactly the staged content
@@ -254,7 +254,7 @@
           {:else if s.id === 'deploy'}
             <div class="stage">
               <div class="copy">
-                <p class="eyebrow"><b aria-hidden="true">▌</b> The round trip</p>
+                <p class="eyebrow"><b aria-hidden="true">◇</b> The round trip</p>
                 <Headline lines={[['A change,'], ['from click', 'acc'], ['to switch.', 'acc']]} />
                 <p class="lede">Commits land on your own Forgejo. Each machine pulls with comin and switches itself. Nothing reaches a machine that has not passed the checks.</p>
                 <DeployRail t={scrub(i)} />
@@ -277,7 +277,7 @@
                 <footer class="footer">
                   <div class="cols">
                     <div>
-                      <p class="k">nixos-manager</p>
+                      <p class="k">Flake Management</p>
                       <p>Self-hosted. One flake. Every machine.</p>
                     </div>
                     <div>

@@ -45,7 +45,7 @@
   <pre class="dark" aria-hidden="true" bind:this={dark}></pre>
   <pre class="lit" aria-hidden="true" bind:this={lit}></pre>
   <div class="words" style:top="calc(var(--lh) * {y0})">
-    <p>Loading nixos-manager…</p>
+    <p>Loading Flake Management…</p>
     <button onclick={init}>Retry</button>
   </div>
 </div>

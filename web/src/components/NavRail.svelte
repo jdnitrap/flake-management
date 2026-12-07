@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { frame, scene } from '../lib/ascii'
+  import { scene } from '../lib/ascii'
   import { deploys, watchDeployments } from '../lib/deployments.svelte'
   import { health } from '../lib/health.svelte'
   import { serious } from '../lib/insights'
@@ -10,16 +10,18 @@
 
   let { collapsed = $bindable() }: { collapsed: boolean } = $props()
 
-  const items: { view: View; label: string; icon: IconName; key: string }[] = [
+  const primary: { view: View; label: string; icon: IconName; key: string }[] = [
     { view: 'fleet', label: 'Fleet', icon: 'fleet', key: 'f' },
     { view: 'machines', label: 'Machines', icon: 'server', key: 'm' },
     { view: 'packages', label: 'Packages', icon: 'package', key: 'p' },
     { view: 'services', label: 'Services', icon: 'services', key: 's' },
     { view: 'modules', label: 'Modules', icon: 'box', key: 'u' },
     { view: 'options', label: 'Options', icon: 'sliders', key: 'o' },
+  ]
+  const ops: { view: View; label: string; icon: IconName; key: string }[] = [
     { view: 'health', label: 'Health', icon: 'activity', key: 'a' },
     { view: 'deployments', label: 'Deployments', icon: 'deploy', key: 'd' },
-    { view: 'dependencies', label: 'Dependencies', icon: 'grid', key: 'n' },
+    { view: 'dependencies', label: 'Deps', icon: 'grid', key: 'n' },
     { view: 'inputs', label: 'Inputs', icon: 'input', key: 'i' },
     { view: 'changes', label: 'Changes', icon: 'diff', key: 'c' },
     { view: 'history', label: 'History', icon: 'history', key: 'h' },
@@ -39,140 +41,158 @@
     localStorage.setItem('nixmgr.rail', collapsed ? 'collapsed' : 'open')
   }
 
-  // A small snowflake idles at the foot of the rail: six λ arms, lit in turn.
-  const ART = ['  ╲  λ  ╱  ', '   ╲ │ ╱   ', 'λ ───❄─── λ', '   ╱ │ ╲   ', '  ╱  λ  ╲  ']
-  const ARMS = [
-    [0, 5],
-    [0, 8],
-    [2, 10],
-    [4, 8],
-    [4, 5],
-    [2, 0],
-  ]
-  function snowflake(pre: HTMLElement) {
+  // Compact kiln glyph for the brand strip — copper pulse.
+  const ART = ['╱◇╲', '─◆─', '╲◇╱']
+  const HOT = [0, 1, 2]
+  function kiln(pre: HTMLElement) {
     const paint = scene(pre, (t) => {
-      const [ly, lx] = ARMS[Math.floor(t / 4) % 6]
-      return ART.map((row, y) => [...row].map((c, x) => (c === 'λ' && !(y === ly && Math.abs(x - lx) < 3) ? '·' : c)).join('')).join('\n')
+      const hot = HOT[Math.floor(t / 6) % HOT.length]
+      return ART.map((row, y) =>
+        [...row]
+          .map((c) => {
+            if (c === '◇' && y === hot) return '◆'
+            if (c === '◇') return '·'
+            return c
+          })
+          .join(''),
+      ).join('\n')
     })
     return { destroy: paint.stop }
   }
 </script>
 
 {#snippet item(view: View, label: string, icon: IconName, key: string)}
-  <a class="item" href={link(view)} aria-current={route.view === view ? 'page' : undefined} title={collapsed ? `${label} (g ${key})` : `g ${key}`}>
+  <a class="item" href={link(view)} aria-current={route.view === view ? 'page' : undefined} title={`${label} (g ${key})`}>
     <Icon name={icon} />
-    <span class="label">{label}</span>
+    {#if !collapsed}<span class="label">{label}</span>{/if}
     {#if view === 'changes' && running}<span class="dot busy" aria-label="A check is running"></span>{/if}
     {#if view === 'changes' && changes}<span class="count num" aria-label="{changes} changed files">{changes}</span>
     {:else if view === 'deployments' && failedDeploys}<span class="count num err" aria-label="{failedDeploys} failed deployments">{failedDeploys}</span>
     {:else if view === 'health' && findings.length}<span class="count num" class:warn={!errors} class:err={errors} aria-label="{findings.length} errors and warnings">{findings.length}</span>
-    {:else}<span class="key" aria-hidden="true">g{key}</span>{/if}
+    {/if}
   </a>
 {/snippet}
 
-<nav class="rail" class:collapsed aria-label="Main" use:frame={{ animate: true }}>
-  <a class="brand" href="#/fleet" aria-label="nixos-manager, fleet"><span class="mark">❄</span> <span class="label">nixos-manager</span></a>
-  <button class="find bare" onclick={() => (palette.open = true)} title={collapsed ? `Search and run (${mac ? '⌘' : 'Ctrl'} K)` : undefined} aria-label="Search and run commands" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
+<header class="strip" class:collapsed aria-label="Main">
+  <a class="brand" href="#/fleet" aria-label="Flake Management, fleet">
+    <pre class="mark-art nofx" aria-hidden="true" use:kiln></pre>
+    <span class="name">flake·mgmt</span>
+  </a>
+  <nav class="primary" aria-label="Browse">
+    {#each primary as i (i.view)}{@render item(i.view, i.label, i.icon, i.key)}{/each}
+  </nav>
+  <div class="rule" aria-hidden="true"></div>
+  <nav class="ops" aria-label="Operate">
+    {#each ops as i (i.view)}{@render item(i.view, i.label, i.icon, i.key)}{/each}
+  </nav>
+  <span class="spacer"></span>
+  <button class="find bare" onclick={() => (palette.open = true)} title={`Search and run (${mac ? '⌘' : 'Ctrl'} K)`} aria-label="Search and run commands" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
     <Icon name="search" />
-    <span class="label">Search…</span>
+    {#if !collapsed}<span class="label">Search</span>{/if}
     <kbd class="keys" aria-hidden="true">{mac ? '⌘' : '^'}K</kbd>
   </button>
-  <div class="rule" aria-hidden="true"></div>
-  <div class="items">
-    {#each items as i (i.view)}{@render item(i.view, i.label, i.icon, i.key)}{/each}
-  </div>
-  <div class="bottom">
-    {#if !collapsed}<pre class="art nofx" aria-hidden="true" use:snowflake></pre>{/if}
-    {@render item('settings', 'Settings', 'settings', ',')}
-    <button class="item collapse bare" onclick={toggle} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed}>
-      <Icon name="sidebar" />
-      <span class="label">Collapse</span>
-    </button>
-  </div>
-</nav>
+  {@render item('settings', 'Settings', 'settings', ',')}
+  <button class="item collapse bare" onclick={toggle} aria-label={collapsed ? 'Show nav labels' : 'Hide nav labels'} aria-expanded={!collapsed} title={collapsed ? 'Show labels' : 'Compact'}>
+    <Icon name="sidebar" />
+  </button>
+</header>
 
 <style>
-  .rail {
+  /* Top brand strip — horizontal atelier chrome, not a left Cellwork rail. */
+  .strip {
     display: flex;
     flex: none;
-    flex-direction: column;
-    width: 26ch;
-    height: calc(100vh - var(--lh));
-    overflow: hidden;
-    padding: var(--lh) 1ch;
-  }
-  .rail.collapsed {
-    width: 7ch;
-  }
-  /* The name sits on the frame's top line, and takes you to the fleet. */
-  .brand {
-    position: absolute;
-    top: 0;
-    left: 2ch;
-    z-index: 2;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    height: calc(var(--lh) * 3);
+    overflow-x: auto;
+    overflow-y: hidden;
     padding: 0 1ch;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-rail);
+  }
+  .strip.collapsed {
+    height: calc(var(--lh) * 2);
+  }
+  .brand {
+    display: flex;
+    flex: none;
+    gap: 1ch;
+    align-items: center;
+    padding: 0 1ch 0 0;
     color: var(--fg-strong);
     font-weight: 700;
     white-space: nowrap;
-    background: var(--bg);
-  }
-  .brand .mark {
-    color: var(--accent);
   }
   .brand:hover {
     color: var(--on-accent);
     background: var(--accent);
   }
-  .brand:hover .mark {
+  .mark-art {
+    margin: 0;
+    color: var(--accent);
+    font-size: 10px;
+    line-height: 11px;
+  }
+  .brand:hover .mark-art {
     color: inherit;
   }
-  .collapsed .brand {
-    left: 1ch;
+  .name {
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
   }
-  .collapsed .brand .label {
+  .collapsed .name {
     display: none;
+  }
+  .primary,
+  .ops {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+  }
+  .rule {
+    flex: none;
+    width: 1px;
+    margin: calc(var(--lh) * 0.5) 1ch;
+    background: var(--line);
+  }
+  .spacer {
+    flex: 1;
+    min-width: 1ch;
   }
   .find {
     display: flex;
+    flex: none;
     gap: 1ch;
-    width: 100%;
+    align-items: center;
     padding: 0 1ch;
     color: var(--fg-muted);
     font-weight: 400;
-    text-align: left;
     background: var(--bg-input);
   }
   .find:hover {
     color: var(--fg-strong);
     background: var(--bg-active);
   }
-  .find .label {
-    flex: 1;
-  }
   .keys {
     padding: 0;
     color: inherit;
     background: none;
   }
-  .items,
-  .bottom {
-    display: flex;
-    flex-direction: column;
-  }
-  .bottom {
-    margin-top: auto;
-  }
   .item {
     display: flex;
-    gap: 1ch;
-    width: 100%;
-    height: var(--lh);
+    flex: none;
+    gap: 0.5ch;
+    align-items: center;
+    height: 100%;
     padding: 0 1ch;
     overflow: hidden;
     color: var(--fg);
     font-weight: 400;
     white-space: nowrap;
     text-align: left;
+    border-bottom: 2px solid transparent;
   }
   .item :global(.ic) {
     width: 2ch;
@@ -182,39 +202,24 @@
     color: var(--fg-strong);
     background: var(--bg-hover);
   }
-  /* Where you are: reverse video. */
+  /* Where you are: copper underline, not full reverse-video block. */
   .item[aria-current='page'] {
-    color: var(--on-accent);
+    color: var(--fg-strong);
     font-weight: 700;
-    background: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--bg-raised);
   }
-  .item[aria-current='page'] :global(.ic),
-  .item[aria-current='page'] .key {
-    color: inherit;
+  .item[aria-current='page'] :global(.ic) {
+    color: var(--accent-strong);
   }
   .label {
-    flex: 1;
-    min-width: 0;
     color: inherit;
   }
-  .key {
-    color: var(--fg-faint);
-  }
   .item .count {
-    min-width: 3ch;
+    min-width: 2ch;
+    margin-left: 0.5ch;
   }
-  .collapsed :is(.label, .key, .keys) {
-    display: none;
-  }
-  .collapsed .item .count {
-    min-width: 0;
-    padding: 0;
-  }
-  .collapsed .item .dot {
-    display: none;
-  }
-  .art {
-    margin: 0 auto var(--lh);
-    color: var(--accent);
+  .collapse {
+    padding: 0 1ch;
   }
 </style>

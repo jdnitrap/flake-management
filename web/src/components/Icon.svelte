@@ -61,7 +61,7 @@
     activity: '♥',
     merge: '↣',
     deploy: '⇉',
-    mark: '❄',
+    mark: '◇',
   }
   export type IconName = keyof typeof icons
 </script>

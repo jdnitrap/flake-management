@@ -174,8 +174,8 @@
           <SettingsView />
         {/if}
       </main>
-      <ModeLine />
     </div>
+    <ModeLine />
   </div>
   {#if route.view === 'intro'}
     {#await loadIntro() then { default: Intro }}<Intro onEnter={leaveIntro} back={leaveIntro} />{/await}
@@ -195,18 +195,22 @@
 <Toasts />
 
 <style>
+  /* Ember Atelier shell: brand strip on top, workspace below, status along the floor.
+     Distinct from the Olympus left-rail Cellwork chrome. */
   .shell {
     display: flex;
-    gap: 1ch;
+    flex-direction: column;
+    gap: 0;
     height: 100vh;
-    padding: 0 1ch;
+    padding: 0;
   }
   .main {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
-    height: 100vh;
+    min-height: 0;
+    padding: 0 1ch;
     isolation: isolate; /* a drawer's scrim inside .content still covers the top bar */
   }
   .content {

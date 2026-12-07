@@ -17,7 +17,7 @@
 let
   # The web UI; the Go binary embeds web/dist/app (web/embed.go).
   ui = buildNpmPackage {
-    pname = "nixos-manager-ui";
+    pname = "flake-management-ui";
     inherit version;
     src = ../web;
     # Every dependency comes from the integrity hashes in package-lock.json: no npm hash to keep up to date.
@@ -73,7 +73,7 @@ buildGoModule {
 
   meta = {
     description = "Web console and MCP server for a fleet of NixOS machines kept in one flake repository";
-    homepage = "https://github.com/TheOlympusCloud/nixos-manager";
+    homepage = "https://github.com/jdnitrap/flake-management";
     mainProgram = "nixos-manager";
     platforms = lib.platforms.linux;
   };

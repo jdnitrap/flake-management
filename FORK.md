@@ -1,6 +1,6 @@
-# jdnitrap/nixos-manager (dendritic fork)
+# jdnitrap/flake-management
 
-Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos-manager).
+Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos-manager), rebranded as **Flake Management** (Ember Atelier UI).
 
 **Goal:** keep the web GUI; rewrite discovery/writes for a dendritic fleet
 (`computers.nix` + `modules/features` + `manager/` write sink).
@@ -19,9 +19,15 @@ Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos
 - `CreateMachine` scaffolds hardware + manager sink + `modules/features/hosts/host-<name>.nix` and returns a `computers.nix` snippet when the host is not registered yet
 - `UpdateManagedModule` writes `manager/apply.nix` + `nixos/managed-configs.py` in dendritic mode
 
+## UI (Ember Atelier)
+
+- Copper-on-ink night theme; warm parchment print theme
+- Top horizontal brand strip (not Olympus left rail)
+- Mark `◇` / kiln glyph instead of the snowflake
+
 ## Still ahead
 
 - Feature browser UI, Colmena button, Design B secrets UI, DNS-aware checks
 - Cutover zenbook console package to this fork; merge flakebasic3 `dendritic-layout` → `main`
 
-See session plan and `Documents/nixos-manager-dendritic-fork-idea.md`.
+Nix module / binary still use the `nixos-manager` service name for drop-in cutover compatibility.

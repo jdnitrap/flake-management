@@ -51,7 +51,7 @@
     }
   }
 
-  const MARK = '╲  λ  ╱\n ╲ │ ╱ \nλ ──❄── λ\n ╱ │ ╲ \n╱  λ  ╲'
+  const MARK = '   ╱╲╱╲\n  │ ◇ │\n ╱──◆──╲\n  │ ◇ │\n   ╲╱╲╱'
 </script>
 
 <!-- Browsers may close a modal on a repeated Escape despite preventDefault, so reopen it. -->
@@ -65,10 +65,10 @@
   <pre class="stars" aria-hidden="true" bind:this={starsEl}></pre>
   <pre class="globe" aria-hidden="true" bind:this={globe}></pre>
   <pre class="hot" aria-hidden="true" bind:this={hot}></pre>
-  <form class="modal" onsubmit={submit} use:frame={{ kind: 'double', shadow: true, animate: true, title: '❄ nixos-manager' }}>
-    <h1 id="login-title" class="sr-only">nixos-manager</h1>
+  <form class="modal" onsubmit={submit} use:frame={{ kind: 'double', shadow: true, animate: true, title: '◇ Flake Management' }}>
+    <h1 id="login-title" class="sr-only">Flake Management</h1>
     <pre class="mark" aria-hidden="true">{MARK}</pre>
-    <p class="tag">Your fleet's NixOS configuration, in one place.</p>
+    <p class="tag">Dendritic fleets. One flake. Copper console.</p>
     <div class="field">
       <label for="login-password" class="prompt">Password</label><b class="prompt" aria-hidden="true">›</b>
       <!-- svelte-ignore a11y_autofocus -->

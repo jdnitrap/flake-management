@@ -147,7 +147,7 @@
 
 <header class="topbar" use:frame={{ animate: true }}>
   <div class="where">
-    <span class="prompt" aria-hidden="true">λ</span>
+    <span class="prompt" aria-hidden="true">◇</span>
     <span class="sr-only">{where}</span>
     <b class="title" aria-hidden="true" use:typed={where}></b>
   </div>

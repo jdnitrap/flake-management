@@ -135,7 +135,7 @@
         <section class="card" aria-labelledby="set-about" use:frame={{ title: 'About' }}>
           <h2 id="set-about" class="sr-only">About</h2>
           <div class="about">
-            <pre class="art" aria-hidden="true">{'  ╲  λ  ╱\n   ╲ │ ╱\n λ ──❄── λ\n   ╱ │ ╲\n  ╱  λ  ╲'}</pre>
+            <pre class="art" aria-hidden="true">{'   ╱╲╱╲\n  │ ◇ │\n ╱──◆──╲\n  │ ◇ │\n   ╲╱╲╱'}</pre>
             <p class="muted">The story shown before login: how NixOS and this console fit together. <a href="#/intro">Watch the intro again</a>.</p>
           </div>
         </section>

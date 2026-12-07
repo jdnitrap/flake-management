@@ -5,7 +5,7 @@
   import { defaultPort, formOf, settingsOf, type NotifyForm } from '../lib/notifications'
   import { ago } from '../lib/util'
 
-  /** Settings → Notifications: where nixos-manager tells about failed, stuck and silent machines. */
+  /** Settings → Notifications: where Flake Management tells about failed, stuck and silent machines. */
   let form = $state<NotifyForm | null>(null)
   let status = $state<ChannelStatus[]>([])
   let saved = $state('') // the form as last saved, to know when it changed
@@ -90,7 +90,7 @@
     <form onsubmit={save}>
       <div class="field">
         <label class="label" for="notify-console">Console address</label>
-        <input id="notify-console" class="mono" bind:value={form.consoleUrl} placeholder="http://nixos-manager.home.lan:8080" spellcheck="false" autocomplete="off" />
+        <input id="notify-console" class="mono" bind:value={form.consoleUrl} placeholder="http://flake-management.home.lan:8080" spellcheck="false" autocomplete="off" />
         <span class="muted hint">Messages link here; use the address you open the console at.</span>
       </div>
 
@@ -155,7 +155,7 @@
             </div>
             <div class="field">
               <label class="label" for="notify-smtp-from">From</label>
-              <input id="notify-smtp-from" bind:value={form.email.from} placeholder="nixos-manager <fleet@example.org>" required autocomplete="off" spellcheck="false" />
+              <input id="notify-smtp-from" bind:value={form.email.from} placeholder="flake-management <fleet@example.org>" required autocomplete="off" spellcheck="false" />
             </div>
             <div class="field">
               <label class="label" for="notify-smtp-to">To</label>

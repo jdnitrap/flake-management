@@ -171,7 +171,7 @@
       {#if st?.web}<a class="btn" href={st.web} target="_blank" rel="noopener noreferrer"><Icon name="external" /> Open in Forgejo</a>{/if}
     </div>
   {/if}
-  <p class="muted">nixos-manager clones, commits and pushes to this repository, and every machine's comin pulls from it: a push here is a deploy.</p>
+  <p class="muted">Flake Management clones, commits and pushes to this repository, and every machine's comin pulls from it: a push here is a deploy.</p>
 
   {#if loadError}
     <p class="error-text" role="alert">{loadError}</p>
@@ -222,7 +222,7 @@
           <p class="muted">Fingerprint <span class="mono">{st.key.fingerprint}</span>. Only this public half leaves the server.</p>
           <ol class="how">
             <li>In Forgejo, open the repository → <b>Settings</b> → <b>Deploy keys</b> → <b>Add deploy key</b>.</li>
-            <li>Paste the key, name it <i>nixos-manager</i>, tick <b>Enable write access</b>, and add it.</li>
+            <li>Paste the key, name it <i>flake-management</i>, tick <b>Enable write access</b>, and add it.</li>
           </ol>
         {/if}
       </li>

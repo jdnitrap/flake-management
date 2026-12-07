@@ -1,5 +1,5 @@
 {
-  description = "nixos-manager: a self-hosted console for a NixOS fleet kept in one flake repository";
+  description = "Flake Management: a self-hosted console for a NixOS fleet kept in one flake repository";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
