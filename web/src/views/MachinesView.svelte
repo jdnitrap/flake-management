@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import InstallerISO from '../components/InstallerISO.svelte'
   import MachineCard from '../components/MachineCard.svelte'
@@ -7,9 +8,12 @@
   import { fleet } from '../lib/fleet.svelte'
   import { age, arch, plural } from '../lib/format'
   import { bigText, frame } from '../lib/ascii'
+  import { loadOps } from '../lib/ops.svelte'
   import { homeEditable } from '../lib/packages'
   import { homeLink, machineLink, replace, route } from '../lib/router.svelte'
   import { app, startJob } from '../lib/state.svelte'
+
+  onMount(() => loadOps())
 
   let filter = $state('')
   const hosts = $derived.by(() => {

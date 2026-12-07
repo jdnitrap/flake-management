@@ -316,8 +316,14 @@
     {:else}
       <ul class="plain">
         {#each st.tokens as h (h)}
+          {@const meta = st.tokenMeta?.find((t) => t.host === h)}
           <li>
             <b class="mono">{h}</b>
+            {#if meta?.expiringSoon}
+              <span class="chip warn-chip" title={meta.expires ? `Expires ${meta.expires}` : 'Expiring soon'}>expiring soon</span>
+            {:else if meta?.expires}
+              <span class="muted small" title="Token expiry">exp {meta.expires}</span>
+            {/if}
             <span class="spacer"></span>
             <button class="small" type="button" onclick={() => rotateToken(h)} disabled={!!busy}>Rotate token</button>
             <button class="small ghost" type="button" onclick={() => deleteToken(h)} disabled={!!busy}>Delete</button>
@@ -444,5 +450,10 @@
   }
   .audit li {
     padding: 0.1em 0;
+  }
+  .warn-chip {
+    padding: 0 1ch;
+    color: var(--yellow);
+    border: 1px solid var(--yellow);
   }
 </style>

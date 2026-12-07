@@ -119,7 +119,46 @@ func (s *Service) SetHostFeature(host, feature string, enable bool) error {
 		return nil
 	}
 	_, err = s.Write(computersPath, next, hash)
+	if err == nil {
+		action := "feature-disable"
+		if enable {
+			action = "feature-enable"
+		}
+		s.AppendConsoleAudit(action, host+" "+feature)
+	}
 	return err
+}
+
+// FeaturePreview is POST /api/features/preview.
+type FeaturePreview struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
+	Diff   string `json:"diff"`
+}
+
+// PreviewHostFeature computes the computers.nix change without writing.
+func (s *Service) PreviewHostFeature(host, feature string, enable bool) (FeaturePreview, error) {
+	out := FeaturePreview{}
+	if s.ResolveLayout() != LayoutDendritic {
+		return out, errorf(ErrInvalid, "features are only available in a dendritic fleet (modules/computers.nix)")
+	}
+	if !machineName.MatchString(host) {
+		return out, errorf(ErrInvalid, "invalid machine name %q", host)
+	}
+	if !moduleName.MatchString(feature) {
+		return out, errorf(ErrInvalid, "invalid feature name %q: letters, digits, _ and -, starting with a letter or _", feature)
+	}
+	content, _, err := s.Read(computersPath)
+	if err != nil {
+		return out, err
+	}
+	next, err := editHostFeature(content, host, feature, enable)
+	if err != nil {
+		return out, err
+	}
+	out.Before, out.After = content, next
+	out.Diff = unifiedDiff(computersPath, content, next)
+	return out, nil
 }
 
 // CreateFeature writes modules/features/<category>/<name>.nix (dendritic only).

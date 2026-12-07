@@ -146,6 +146,8 @@ func run() error {
 	svc.Jobs.Colmena = env("NIXMGR_COLMENA", "colmena")
 	svc.Jobs.DataDir = data
 	svc.Jobs.CheckDNS = core.ParseCheckDNS(os.Getenv("NIXMGR_CHECK_DNS"))
+	svc.Jobs.ExpandColmenaTargets = svc.ExpandColmenaTargets
+	svc.Jobs.RefuseColmenaApply = svc.RefuseOutsideMaintenance
 	svc.Jobs.EnsureCheckResolv()
 	if evalJobs > 0 {
 		svc.Jobs.EvalJobs = evalJobs

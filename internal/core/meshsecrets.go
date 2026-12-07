@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -29,14 +30,24 @@ func (m *MeshSecrets) Enabled() bool { return m != nil && m.Dir != "" }
 
 // MeshSecretsStatus is GET /api/mesh-secrets (names only, never values).
 type MeshSecretsStatus struct {
-	Enabled bool                `json:"enabled"`
-	Dir     string              `json:"dir,omitempty"`
-	Healthy bool                `json:"healthy"`
-	Error   string              `json:"error,omitempty"`
-	Common  []string            `json:"common"`
-	Hosts   map[string][]string `json:"hosts"`
-	Tokens  []string            `json:"tokens"` // hostnames that have a token file
-	Audit   []string            `json:"audit,omitempty"` // last audit.log lines (no secret values)
+	Enabled      bool                `json:"enabled"`
+	Dir          string              `json:"dir,omitempty"`
+	Healthy      bool                `json:"healthy"`
+	Error        string              `json:"error,omitempty"`
+	Common       []string            `json:"common"`
+	Hosts        map[string][]string `json:"hosts"`
+	Tokens       []string            `json:"tokens"` // hostnames that have a token file
+	ExpiringSoon []string            `json:"expiringSoon,omitempty"` // within 14 days
+	Expired      []string            `json:"expired,omitempty"`
+	Audit        []string            `json:"audit,omitempty"` // last audit.log lines (no secret values)
+}
+
+type tokenMetaFile struct {
+	Hosts map[string]tokenMeta `json:"hosts"`
+}
+
+type tokenMeta struct {
+	Expires string `json:"expires"` // RFC3339
 }
 
 func (m *MeshSecrets) Status() MeshSecretsStatus {
@@ -71,15 +82,71 @@ func (m *MeshSecrets) Status() MeshSecretsStatus {
 	entries, err = os.ReadDir(tokDir)
 	if err == nil {
 		for _, e := range entries {
-			if e.IsDir() || !machineName.MatchString(e.Name()) {
+			if e.IsDir() || e.Name() == "_meta.json" || !machineName.MatchString(e.Name()) {
 				continue
 			}
 			st.Tokens = append(st.Tokens, e.Name())
 		}
 		slices.Sort(st.Tokens)
 	}
+	st.ExpiringSoon, st.Expired = m.tokenExpiryLists(time.Now())
 	st.Audit, _ = m.AuditLines(20)
 	return st
+}
+
+func (m *MeshSecrets) tokenMetaPath() string {
+	return filepath.Join(m.Dir, "tokens", "_meta.json")
+}
+
+func (m *MeshSecrets) readTokenMeta() tokenMetaFile {
+	f := tokenMetaFile{Hosts: map[string]tokenMeta{}}
+	if !m.Enabled() {
+		return f
+	}
+	b, err := os.ReadFile(m.tokenMetaPath())
+	if err != nil {
+		return f
+	}
+	_ = json.Unmarshal(b, &f)
+	if f.Hosts == nil {
+		f.Hosts = map[string]tokenMeta{}
+	}
+	return f
+}
+
+func (m *MeshSecrets) writeTokenMeta(f tokenMetaFile) error {
+	if err := os.MkdirAll(filepath.Dir(m.tokenMetaPath()), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	return writeAtomic(m.tokenMetaPath(), b)
+}
+
+func (m *MeshSecrets) tokenExpiryLists(now time.Time) (soon, expired []string) {
+	meta := m.readTokenMeta()
+	soonCut := now.Add(14 * 24 * time.Hour)
+	for host, tm := range meta.Hosts {
+		if tm.Expires == "" {
+			continue
+		}
+		exp, err := time.Parse(time.RFC3339, tm.Expires)
+		if err != nil {
+			continue
+		}
+		switch {
+		case !exp.After(now):
+			expired = append(expired, host)
+		case !exp.After(soonCut):
+			soon = append(soon, host)
+		}
+	}
+	slices.Sort(soon)
+	slices.Sort(expired)
+	return soon, expired
 }
 
 func (m *MeshSecrets) auditPath() string {
@@ -246,8 +313,9 @@ func (m *MeshSecrets) DeleteSecret(scope, host, name string) error {
 	return nil
 }
 
-// PutToken writes a host bearer token (mode 0600).
-func (m *MeshSecrets) PutToken(host, token string) error {
+// PutToken writes a host bearer token (mode 0600). expires is optional RFC3339;
+// when empty, defaults to 90 days from now so expiry lists stay useful.
+func (m *MeshSecrets) PutToken(host, token string, expires ...time.Time) error {
 	p, err := m.tokenPath(host)
 	if err != nil {
 		return err
@@ -262,6 +330,13 @@ func (m *MeshSecrets) PutToken(host, token string) error {
 	if err := writeFileMode(p, []byte(token+"\n"), 0o600); err != nil {
 		return err
 	}
+	exp := time.Now().UTC().Add(90 * 24 * time.Hour)
+	if len(expires) > 0 && !expires[0].IsZero() {
+		exp = expires[0].UTC()
+	}
+	meta := m.readTokenMeta()
+	meta.Hosts[host] = tokenMeta{Expires: exp.Format(time.RFC3339)}
+	_ = m.writeTokenMeta(meta)
 	m.appendAudit("put", "tokens/"+host)
 	return nil
 }
@@ -277,6 +352,9 @@ func (m *MeshSecrets) DeleteToken(host string) error {
 	} else if err != nil {
 		return err
 	}
+	meta := m.readTokenMeta()
+	delete(meta.Hosts, host)
+	_ = m.writeTokenMeta(meta)
 	m.appendAudit("delete", "tokens/"+host)
 	return nil
 }

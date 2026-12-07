@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Bar from '../components/cell/Bar.svelte'
   import type { Insight } from '../lib/api'
+  import { BACKEND_UPDATING } from '../lib/api'
   import { openPackageSearch } from '../lib/dialogs.svelte'
   import { fleet, hostByName, updateManagedModule, updateReportModule } from '../lib/fleet.svelte'
   import { plural } from '../lib/format'
   import { bigText, frame } from '../lib/ascii'
   import { applyFix, checkCommitFix, health, loadInsights, updateInputFix } from '../lib/health.svelte'
   import { bySeverity, fixPlan, insightDetail, insightTitle, missingPackage, nixLines, severityLabel } from '../lib/insights'
+  import { loadOps, ops, substitutersHint } from '../lib/ops.svelte'
   import { link, machineLink } from '../lib/router.svelte'
   import { app, showJob } from '../lib/state.svelte'
   import { copyText } from '../lib/util'
@@ -17,6 +20,7 @@
   const tone: Record<Insight['severity'], string | undefined> = { error: 'err', warning: 'warn', info: undefined }
   const affected = $derived(new Set((health.insights ?? []).flatMap((i) => i.hosts)).size)
   const jobState = (id: string) => app.jobs.find((j) => j.id === id)?.state ?? 'queued'
+  const hintSubs = $derived(substitutersHint())
   let copied = $state('')
   async function copy(i: Insight) {
     if (await copyText(nixLines(i))) {
@@ -24,6 +28,7 @@
       setTimeout(() => copied === i.id && (copied = ''), 2000)
     }
   }
+  onMount(() => loadOps())
 </script>
 
 {#snippet fixArea(i: Insight)}
@@ -132,8 +137,98 @@
           </span>
         {/if}
         {#if health.computing || fleet.computing}<span class="badge busy">Evaluating…</span>{/if}
-        <button onclick={loadInsights} disabled={health.computing} title="Ask for the findings again"><Icon name="refresh" /> Check again</button>
+        <button onclick={() => { loadInsights(); loadOps(true) }} disabled={health.computing || ops.loading} title="Ask for the findings again"><Icon name="refresh" /> Check again</button>
       </div>
+    </div>
+
+    <div class="ops-grid">
+      <section class="card ops-card" use:frame={{ title: 'Fleet freshness' }}>
+        {#if ops.freshness === undefined && ops.loading}
+          <span class="skel" style:width="28ch"></span>
+        {:else if ops.freshness === null}
+          <p class="muted">Freshness API is {BACKEND_UPDATING}.</p>
+        {:else if !ops.freshness?.hosts.length}
+          <p class="muted">No host freshness reported yet.</p>
+        {:else}
+          <p class="muted small mono">head {ops.freshness.head.slice(0, 12)}</p>
+          <div class="table-wrap">
+            <table class="data compact">
+              <thead><tr><th>Host</th><th>Behind</th><th>Age</th><th>Commit</th></tr></thead>
+              <tbody>
+                {#each ops.freshness.hosts as h (h.name)}
+                  <tr class:behind={h.behind > 0}>
+                    <td><a href={machineLink(h.name)}>{h.name}</a></td>
+                    <td class="num">{h.behind > 0 ? `${h.behind}` : '0'}</td>
+                    <td class="num muted">{h.ageHours.toFixed(1)}h</td>
+                    <td class="mono muted">{h.commit ? h.commit.slice(0, 7) : '—'}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </section>
+
+      <section class="card ops-card" use:frame={{ title: 'Eval stats' }}>
+        {#if ops.evalStats === undefined && ops.loading}
+          <span class="skel" style:width="24ch"></span>
+        {:else if ops.evalStats === null}
+          <p class="muted">Eval stats API is {BACKEND_UPDATING}.</p>
+        {:else if !ops.evalStats?.length}
+          <p class="muted">No recent eval jobs.</p>
+        {:else}
+          <ul class="plain">
+            {#each ops.evalStats.slice(0, 8) as j (j.finished + j.kind)}
+              <li>
+                <span class="mono">{j.kind}</span>
+                <span class="badge {j.state === 'passed' ? 'ok' : j.state === 'failed' ? 'err' : ''}">{j.state}</span>
+                <span class="muted num">{j.ms}ms</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <section class="card ops-card" use:frame={{ title: 'Ops health' }}>
+        {#if ops.health === undefined && ops.loading}
+          <span class="skel" style:width="24ch"></span>
+        {:else if ops.health === null}
+          <p class="muted">Ops health API is {BACKEND_UPDATING}.</p>
+          {#if hintSubs.length}
+            <p class="muted small">Configured substituters (local): <span class="mono">{hintSubs.join(', ')}</span></p>
+          {/if}
+        {:else}
+          <h3 class="ops-h">DNS</h3>
+          {#if !ops.health.dns.length}
+            <p class="muted small">No DNS probes.</p>
+          {:else}
+            <ul class="plain">
+              {#each ops.health.dns as d (d.server)}
+                <li>
+                  <span class="mono">{d.server}</span>
+                  {#if d.ok}<span class="badge ok">ok</span>{:else}<span class="badge err" title={d.err}>fail</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <h3 class="ops-h">Substituters</h3>
+          {#if !ops.health.substituters.length}
+            <p class="muted small">No substituter probes.</p>
+          {:else}
+            <ul class="plain">
+              {#each ops.health.substituters as s (s.url)}
+                <li>
+                  <span class="mono">{s.url}</span>
+                  {#if s.ok}<span class="badge ok">ok</span>{:else}<span class="badge err" title={s.err}>fail</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if hintSubs.length}
+            <p class="muted small">Local hint list: <span class="mono">{hintSubs.join(', ')}</span> · <a href="#/settings">edit in Settings</a></p>
+          {/if}
+        {/if}
+      </section>
     </div>
 
     {#if health.error && !health.insights}
@@ -210,6 +305,42 @@
     border: 1px solid var(--line);
     color: var(--fg-muted);
     background: var(--bg-raised);
+  }
+  .ops-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(28ch, 1fr));
+    gap: var(--lh) 2ch;
+    margin-bottom: var(--lh);
+  }
+  .ops-card .plain {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ops-card .plain li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5ch 1ch;
+    align-items: baseline;
+    padding: 0.15em 0;
+  }
+  .ops-h {
+    margin: calc(var(--lh) / 2) 0 0;
+    font-size: 1em;
+    color: var(--accent);
+    text-transform: none;
+  }
+  .ops-h::before {
+    content: none;
+  }
+  tr.behind td:nth-child(2) {
+    color: var(--yellow);
+    font-weight: 700;
+  }
+  table.compact th,
+  table.compact td {
+    padding-top: 0;
+    padding-bottom: 0;
   }
   .group + .group {
     margin-top: var(--lh);

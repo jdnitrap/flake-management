@@ -57,6 +57,7 @@
       <div class="acts">
         <button class="primary" type="button" onclick={stay}>Stay on Olympus</button>
         <button type="button" onclick={() => (showPlan = true)}>Plan dendritic move</button>
+        <a class="btn" href="#/settings">Olympus import in Settings</a>
       </div>
     {:else}
       <div class="plan" use:frame={{ kind: 'dash', title: 'Read-only plan' }}>
@@ -82,6 +83,7 @@
           <button class="primary" type="button" disabled={reloading} onclick={reloadAfterMove}>
             <Icon name="refresh" /> {reloading ? 'Reloading…' : "I've moved files — reload"}
           </button>
+          <a class="btn" href="#/settings">Olympus import (API) in Settings</a>
           <button type="button" class="ghost" onclick={stay}>Dismiss</button>
           <button type="button" class="ghost" onclick={() => (showPlan = false)}>Back</button>
         </div>

@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/TheOlympusCloud/nixos-manager/internal/core"
 )
@@ -74,19 +75,41 @@ func (s *Server) meshSecretRoutes(api *http.ServeMux) {
 	api.HandleFunc("PUT /api/mesh-secrets/secret", post(func(r *http.Request, in struct {
 		Scope, Host, Name, Value string
 	}) (any, error) {
-		return nil, m.PutSecret(in.Scope, in.Host, in.Name, in.Value)
+		err := m.PutSecret(in.Scope, in.Host, in.Name, in.Value)
+		if err == nil {
+			s.Svc.AppendConsoleAudit("mesh-secret-put", in.Scope+" "+in.Host+" "+in.Name)
+		}
+		return nil, err
 	}))
 	api.HandleFunc("POST /api/mesh-secrets/secret/delete", post(func(r *http.Request, in struct {
 		Scope, Host, Name string
 	}) (any, error) {
-		return nil, m.DeleteSecret(in.Scope, in.Host, in.Name)
+		err := m.DeleteSecret(in.Scope, in.Host, in.Name)
+		if err == nil {
+			s.Svc.AppendConsoleAudit("mesh-secret-delete", in.Scope+" "+in.Host+" "+in.Name)
+		}
+		return nil, err
 	}))
 	api.HandleFunc("PUT /api/mesh-secrets/token", post(func(r *http.Request, in struct {
 		Host, Token string
+		Expires     time.Time
 	}) (any, error) {
-		return nil, m.PutToken(in.Host, in.Token)
+		var err error
+		if in.Expires.IsZero() {
+			err = m.PutToken(in.Host, in.Token)
+		} else {
+			err = m.PutToken(in.Host, in.Token, in.Expires)
+		}
+		if err == nil {
+			s.Svc.AppendConsoleAudit("mesh-token-put", in.Host)
+		}
+		return nil, err
 	}))
 	api.HandleFunc("POST /api/mesh-secrets/token/delete", post(func(r *http.Request, in struct{ Host string }) (any, error) {
-		return nil, m.DeleteToken(in.Host)
+		err := m.DeleteToken(in.Host)
+		if err == nil {
+			s.Svc.AppendConsoleAudit("mesh-token-delete", in.Host)
+		}
+		return nil, err
 	}))
 }

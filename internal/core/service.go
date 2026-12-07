@@ -20,7 +20,10 @@ type Service struct {
 }
 
 func NewService(repo *Repo) *Service {
-	return &Service{Repo: repo, Jobs: newJobs(repo)}
+	s := &Service{Repo: repo, Jobs: newJobs(repo)}
+	s.Jobs.ExpandColmenaTargets = s.ExpandColmenaTargets
+	s.Jobs.RefuseColmenaApply = s.RefuseOutsideMaintenance
+	return s
 }
 
 // Caller is who asks for a change. The web API and the MCP server set it on

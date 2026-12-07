@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Switch from '../components/Switch.svelte'
-  import { api, type DendriticFeature } from '../lib/api'
+  import { api, BACKEND_UPDATING, type DendriticFeature, type FeaturePack, type MissingFeatureSecret } from '../lib/api'
   import { bigText, frame } from '../lib/ascii'
   import { fleet, healthy } from '../lib/fleet.svelte'
   import { plural } from '../lib/format'
@@ -13,6 +13,11 @@
 
   /** Dendritic feature modules under modules/features, assigned per host in computers.nix. */
   let features = $state<DendriticFeature[] | null>(null)
+  let packs = $state<FeaturePack[] | null>(null)
+  let packsStub = $state(false)
+  let missing = $state<MissingFeatureSecret[]>([])
+  let packHost = $state('')
+  let packBusy = $state('')
   let error = $state('')
   let filter = $state(route.query.feature ?? route.query.q ?? '')
   let busy = $state('') // `${feature}|${host}` while toggling
@@ -35,6 +40,15 @@
       m.set(c, xs)
     }
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b))
+  })
+  const missingByFeature = $derived.by(() => {
+    const m = new Map<string, string[]>()
+    for (const row of missing) {
+      const xs = m.get(row.feature) ?? []
+      xs.push(row.secret)
+      m.set(row.feature, xs)
+    }
+    return m
   })
   const nameProblem = $derived(
     !newName
@@ -61,6 +75,14 @@
       error = e instanceof Error ? e.message : String(e)
       if (!features) features = []
     }
+    const [p, miss] = await Promise.all([
+      api.featurePacks().catch(() => null),
+      api.missingFeatureSecrets().catch(() => null),
+    ])
+    packsStub = p === null
+    packs = p ?? []
+    missing = miss ?? []
+    if (!packHost && hosts[0]) packHost = hosts[0]
   }
   onMount(load)
 
@@ -89,6 +111,7 @@
       } else {
         toast(`${enable ? 'Enabled' : 'Disabled'} ${f.name} on ${host}`, 'ok', undefined, { label: 'View changes', run: viewComputers })
       }
+      void api.missingFeatureSecrets().then((m) => (missing = m ?? []))
     } catch (e) {
       f.hosts = prev
       features = features ? [...features] : features
@@ -98,7 +121,56 @@
     }
   }
 
-  const toggle = (f: DendriticFeature, host: string, enable: boolean) => assign(f, host, enable)
+  async function toggle(f: DendriticFeature, host: string, enable: boolean) {
+    if (!enable) {
+      await assign(f, host, false)
+      return
+    }
+    busy = `${f.name}|${host}`
+    try {
+      const preview = await api.previewFeature(host, f.name, enable)
+      if (preview && (preview.diff || preview.after)) {
+        const ok = await confirmBox({
+          title: `Enable ${f.name} on ${host}?`,
+          message: 'Preview of computers.nix after this assignment:',
+          pre: preview.diff || `--- before ---\n${preview.before}\n--- after ---\n${preview.after}`,
+          ok: 'Enable',
+          wide: true,
+        })
+        if (!ok) return
+      } else if (preview === null) {
+        const ok = await confirmBox({
+          title: `Enable ${f.name} on ${host}?`,
+          message: `Preview unavailable (${BACKEND_UPDATING}). Enable anyway?`,
+          ok: 'Enable',
+        })
+        if (!ok) return
+      }
+      await assign(f, host, true)
+    } catch (e) {
+      report(e, `Cannot preview ${f.name}`)
+    } finally {
+      if (busy === `${f.name}|${host}`) busy = ''
+    }
+  }
+
+  async function applyPack(pack: FeaturePack) {
+    if (!packHost) return
+    packBusy = pack.name
+    try {
+      const r = await api.applyFeaturePack(packHost, pack.name)
+      if (r === null) {
+        toast(`Feature packs ${BACKEND_UPDATING}`, 'info')
+        return
+      }
+      toast(`Applied pack ${pack.name} on ${packHost}`, 'ok', undefined, { label: 'View changes', run: viewComputers })
+      await load()
+    } catch (e) {
+      report(e, `Cannot apply pack ${pack.name}`)
+    } finally {
+      packBusy = ''
+    }
+  }
 
   async function create(e: SubmitEvent) {
     e.preventDefault()
@@ -179,6 +251,39 @@
       </form>
     {/if}
 
+    <section class="card packs" aria-labelledby="packs-title" use:frame={{ title: 'Feature packs' }}>
+      <h2 id="packs-title" class="sr-only">Feature packs</h2>
+      {#if packsStub}
+        <p class="muted">Feature packs API is {BACKEND_UPDATING}. Edit packs in Settings once the backend lands.</p>
+      {:else if !packs?.length}
+        <p class="muted">No packs yet. Define named feature groups in <a href="#/settings">Settings</a>.</p>
+      {:else}
+        <div class="pack-tools">
+          <label>
+            <span class="muted">Apply to</span>
+            <select class="mono" bind:value={packHost} aria-label="Host for pack apply">
+              {#each hosts as h (h)}<option value={h}>{h}</option>{/each}
+            </select>
+          </label>
+        </div>
+        <ul class="pack-list">
+          {#each packs as p (p.name)}
+            <li>
+              <div>
+                <b class="mono">{p.name}</b>
+                {#if p.description}<span class="muted"> — {p.description}</span>{/if}
+                <p class="small muted mono">{p.features.join(', ') || 'no features'}</p>
+              </div>
+              <button class="small primary" type="button" disabled={!packHost || packBusy === p.name} onclick={() => applyPack(p)}>
+                {packBusy === p.name ? 'Applying…' : 'Apply'}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <p class="muted small"><a href="#/settings">Edit packs in Settings</a></p>
+    </section>
+
     {#if error && !features?.length}
       <div class="empty card" role="alert" use:frame={'dash'}>
         <p><strong>Cannot load features.</strong></p>
@@ -241,8 +346,14 @@
                 <thead><tr><th>Feature</th><th>Path</th><th>Hosts</th><th></th></tr></thead>
                 <tbody>
                   {#each items as f (f.name)}
+                    {@const miss = missingByFeature.get(f.name) ?? []}
                     <tr>
-                      <td class="name"><b class="mono">{f.name}</b></td>
+                      <td class="name">
+                        <b class="mono">{f.name}</b>
+                        {#if miss.length}
+                          <span class="chip warn-chip" title="Missing secrets: {miss.join(', ')}">secrets · {miss.length}</span>
+                        {/if}
+                      </td>
                       <td class="path"><a class="mono" href={codeLink(f.path)} title="Open in Code">{f.path}</a></td>
                       <td class="hosts">
                         {#if !hosts.length}
@@ -365,5 +476,39 @@
   .ops {
     white-space: nowrap;
     text-align: right;
+  }
+  .packs {
+    margin-bottom: var(--lh);
+    max-width: 72ch;
+  }
+  .pack-tools {
+    margin-bottom: calc(var(--lh) / 2);
+  }
+  .pack-tools label {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1ch;
+    align-items: baseline;
+  }
+  .pack-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pack-list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1ch 2ch;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: calc(var(--lh) / 4) 0;
+    border-top: 1px solid var(--line);
+  }
+  .warn-chip {
+    margin-left: 1ch;
+    padding: 0 1ch;
+    color: var(--yellow);
+    border: 1px solid var(--yellow);
+    background: transparent;
   }
 </style>

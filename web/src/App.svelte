@@ -14,6 +14,7 @@
   import { pkgSearch } from './lib/dialogs.svelte'
   import { fleet } from './lib/fleet.svelte'
   import { loadInsights } from './lib/health.svelte'
+  import { loadOps } from './lib/ops.svelte'
   import { preloadLayout } from './lib/layout'
   import { HOME } from './lib/packages'
   import { go, route, type View } from './lib/router.svelte'
@@ -67,6 +68,10 @@
   // Once logged in, start the graph layout engine (a 1.4 MB worker) while the model evaluates.
   $effect(() => {
     if (app.info) preloadLayout()
+  })
+  // Fleet freshness, tags, maintenance banner (soft APIs; null while backend updates).
+  $effect(() => {
+    if (app.info) loadOps()
   })
   // Every new evaluation brings new findings.
   $effect(() => {

@@ -2,6 +2,7 @@
   import type { Host } from '../lib/api'
   import { fleet } from '../lib/fleet.svelte'
   import { arch, firstLine, homeUsers, initial } from '../lib/format'
+  import { freshnessOf, tagsOf } from '../lib/ops.svelte'
   import { app } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
@@ -11,6 +12,8 @@
   const pending = $derived(fleet.pending.includes(host.name) && fleet.computing)
   const status = $derived(host.error ? 'err' : pending ? 'busy' : 'ok')
   const homes = $derived(homeUsers(host))
+  const tags = $derived(tagsOf(host.name))
+  const fresh = $derived(freshnessOf(host.name))
   const pathHint = $derived(
     host.managedFile ??
       (app.info?.layout === 'dendritic' ? `manager/hosts/${host.name}/managed.json` : `hosts/${host.name}/managed.json`),
@@ -40,7 +43,15 @@
       <span title="Services, programs and other features"><Icon name="services" /> {host.features.length}</span>
       <span title="Users"><Icon name="users" /> {host.users.length}</span>
     </div>
+    {#if tags.length}
+      <div class="tags">
+        {#each tags as t (t)}<span class="chip tag">{t}</span>{/each}
+      </div>
+    {/if}
     <div class="foot">
+      {#if fresh && fresh.behind > 0}
+        <span class="badge warn" title="{fresh.behind} commit(s) behind fleet head ({fresh.commit?.slice(0, 7) || '?'})">behind {fresh.behind}</span>
+      {/if}
       {#if pending}
         <span class="badge busy">Re-evaluating</span>
       {:else if host.managedFile}
@@ -110,10 +121,26 @@
     gap: 2ch;
     white-space: nowrap;
   }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5ch 1ch;
+  }
+  .tag {
+    padding: 0 1ch;
+    color: var(--fg-muted);
+    border: 1px solid var(--line);
+  }
   .foot {
     display: flex;
-    gap: 2ch;
+    flex-wrap: wrap;
+    gap: 1ch 2ch;
     margin-top: auto;
+  }
+  .badge.warn {
+    color: var(--yellow);
+    background: transparent;
+    border: 1px solid var(--yellow);
   }
   .badge.here::before {
     content: '✎ ';

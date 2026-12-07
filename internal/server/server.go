@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -100,6 +101,17 @@ var tokenRoutes = map[string]auth.Scope{
 	"GET /api/updates": auth.ScopeRead, "GET /api/hosts/{host}/dependencies": auth.ScopeRead, "GET /api/dependencies": auth.ScopeRead,
 	"GET /api/modules": auth.ScopeRead,
 	"GET /api/features": auth.ScopeRead,
+	"GET /api/feature-packs": auth.ScopeRead,
+	"GET /api/feature-secrets": auth.ScopeRead,
+	"GET /api/host-tags": auth.ScopeRead,
+	"GET /api/maintenance": auth.ScopeRead,
+	"GET /api/fleet/freshness": auth.ScopeRead,
+	"GET /api/eval-stats": auth.ScopeRead,
+	"GET /api/ops-health": auth.ScopeRead,
+	"GET /api/audit/export": auth.ScopeRead,
+	"GET /api/whoami": auth.ScopeRead,
+	"GET /api/migrate/olympus": auth.ScopeRead,
+	"POST /api/features/preview": auth.ScopeRead,
 	"GET /api/mesh-secrets": auth.ScopeRead, "GET /api/mesh-secrets/audit": auth.ScopeRead,
 
 	"PUT /api/file": auth.ScopeEdit, "POST /api/mkdir": auth.ScopeEdit, "POST /api/move": auth.ScopeEdit,
@@ -116,6 +128,10 @@ var tokenRoutes = map[string]auth.Scope{
 	"POST /api/updates/discard": auth.ScopeEdit,
 	"POST /api/modules":         auth.ScopeEdit, "POST /api/modules/{name}": auth.ScopeEdit, "POST /api/modules/{name}/delete": auth.ScopeEdit,
 	"POST /api/features": auth.ScopeEdit, "POST /api/features/assign": auth.ScopeEdit, "POST /api/features/{name}/delete": auth.ScopeEdit,
+	"PUT /api/feature-packs": auth.ScopeEdit, "DELETE /api/feature-packs": auth.ScopeEdit, "POST /api/feature-packs/apply": auth.ScopeEdit,
+	"PUT /api/feature-secrets": auth.ScopeEdit,
+	"PUT /api/host-tags": auth.ScopeEdit,
+	"PUT /api/maintenance": auth.ScopeEdit,
 
 	"POST /api/push": auth.ScopeFull, // a push is a deploy
 	"POST /api/try":  auth.ScopeFull, "POST /api/try/end": auth.ScopeFull,
@@ -125,6 +141,7 @@ var tokenRoutes = map[string]auth.Scope{
 	// A machine key decides who can decrypt every secret.
 	"PUT /api/secrets/machines/{host}": auth.ScopeFull, "DELETE /api/secrets/machines/{host}": auth.ScopeFull,
 	"POST /api/hostkey": auth.ScopeFull, // connects from the server to any address
+	"POST /api/migrate/olympus": auth.ScopeFull,
 	// Design B mesh-secret values and tokens.
 	"GET /api/mesh-secrets/secret": auth.ScopeFull,
 	"PUT /api/mesh-secrets/secret": auth.ScopeFull, "POST /api/mesh-secrets/secret/delete": auth.ScopeFull,
@@ -303,8 +320,117 @@ func (s *Server) apiMux() *http.ServeMux {
 	}) (any, error) {
 		return nil, s.Svc.SetHostFeature(in.Host, in.Feature, in.Enable)
 	}))
+	api.HandleFunc("POST /api/features/preview", post(func(r *http.Request, in struct {
+		Host, Feature string
+		Enable        bool
+	}) (any, error) {
+		return s.Svc.PreviewHostFeature(in.Host, in.Feature, in.Enable)
+	}))
 	api.HandleFunc("POST /api/features/{name}/delete", post(func(r *http.Request, _ struct{}) (any, error) {
 		return nil, s.Svc.DeleteFeature(r.PathValue("name"))
+	}))
+	api.HandleFunc("GET /api/feature-packs", get(func(r *http.Request) (any, error) {
+		packs, err := s.Svc.ListPacks()
+		return map[string]any{"packs": packs}, err
+	}))
+	api.HandleFunc("PUT /api/feature-packs", post(func(r *http.Request, in core.FeaturePack) (any, error) {
+		return nil, s.Svc.SavePack(in)
+	}))
+	api.HandleFunc("DELETE /api/feature-packs", post(func(r *http.Request, in struct{ Name string }) (any, error) {
+		return nil, s.Svc.DeletePack(in.Name)
+	}))
+	api.HandleFunc("POST /api/feature-packs/apply", post(func(r *http.Request, in struct{ Host, Pack string }) (any, error) {
+		return s.Svc.ApplyPack(in.Host, in.Pack)
+	}))
+	api.HandleFunc("GET /api/feature-secrets", get(func(r *http.Request) (any, error) {
+		b, err := s.Svc.ListBindings()
+		if err != nil {
+			return nil, err
+		}
+		host := r.URL.Query().Get("host")
+		out := map[string]any{"bindings": b}
+		if host != "" {
+			missing, err := s.Svc.MissingSecrets(host)
+			if err != nil {
+				return nil, err
+			}
+			out["missing"] = missing
+		}
+		return out, nil
+	}))
+	api.HandleFunc("PUT /api/feature-secrets", post(func(r *http.Request, in core.FeatureSecretsBindings) (any, error) {
+		return nil, s.Svc.SetBindings(in)
+	}))
+	api.HandleFunc("GET /api/host-tags", get(func(r *http.Request) (any, error) {
+		tags, err := s.Svc.ListTags()
+		if err != nil {
+			return nil, err
+		}
+		if t := r.URL.Query().Get("tag"); t != "" {
+			hosts, err := s.Svc.HostsByTag(t)
+			return map[string]any{"tags": tags, "hosts": hosts}, err
+		}
+		return map[string]any{"tags": tags}, nil
+	}))
+	api.HandleFunc("PUT /api/host-tags", post(func(r *http.Request, in core.HostTags) (any, error) {
+		return nil, s.Svc.SetAllHostTags(in)
+	}))
+	api.HandleFunc("GET /api/maintenance", get(func(r *http.Request) (any, error) { return s.Svc.GetMaintenance() }))
+	api.HandleFunc("PUT /api/maintenance", post(func(r *http.Request, in core.MaintenanceConfig) (any, error) {
+		return nil, s.Svc.SetMaintenance(in)
+	}))
+	api.HandleFunc("GET /api/migrate/olympus", get(func(r *http.Request) (any, error) {
+		steps, err := s.Svc.PlanOlympusImport()
+		return map[string]any{"layout": s.Svc.ImportLayout(), "steps": steps}, err
+	}))
+	api.HandleFunc("POST /api/migrate/olympus", post(func(r *http.Request, _ struct{}) (any, error) {
+		if r.URL.Query().Get("confirm") != "1" {
+			return nil, &core.Error{Kind: core.ErrInvalid, Msg: "POST /api/migrate/olympus requires ?confirm=1"}
+		}
+		done, err := s.Svc.RunOlympusImport()
+		return map[string]any{"done": done}, err
+	}))
+	api.HandleFunc("GET /api/fleet/freshness", get(func(r *http.Request) (any, error) {
+		return s.Svc.FleetFreshness(r.Context())
+	}))
+	api.HandleFunc("GET /api/eval-stats", get(func(r *http.Request) (any, error) {
+		return s.Svc.Jobs.EvalStats(), nil
+	}))
+	api.HandleFunc("GET /api/ops-health", get(func(r *http.Request) (any, error) {
+		return s.Svc.OpsHealth(r.Context()), nil
+	}))
+	api.HandleFunc("GET /api/audit/export", func(w http.ResponseWriter, r *http.Request) {
+		text, err := s.Svc.ExportAudit(200)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		if r.URL.Query().Get("format") == "json" {
+			respond(w, map[string]string{"text": text}, nil)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte(text))
+	})
+	api.HandleFunc("GET /api/whoami", get(func(r *http.Request) (any, error) {
+		c, ok := core.CallerOf(r.Context())
+		canEdit, canPush := true, true
+		scopes := []string{}
+		reviewMode := false
+		if ok {
+			if c.Person {
+				scopes = []string{"full"}
+			} else {
+				scopes = []string{c.Scope}
+				canEdit = c.Scope == "edit" || c.Scope == "full"
+				canPush = c.Scope == "full"
+				reviewMode = c.Scope == "read"
+			}
+		}
+		return map[string]any{
+			"via": c.Via, "person": c.Person, "scopes": scopes,
+			"canEdit": canEdit, "canPush": canPush, "reviewMode": reviewMode,
+		}, nil
 	}))
 	api.HandleFunc("POST /api/modules", post(func(r *http.Request, in struct{ Name, Description string }) (any, error) {
 		return s.Svc.CreateModule(in.Name, in.Description)
@@ -628,16 +754,41 @@ func (s *Server) info(r *http.Request) (any, error) {
 	if checkDNS == nil {
 		checkDNS = []string{}
 	}
+	subs := core.ParseSubstituters(os.Getenv("NIXMGR_SUBSTITUTERS"))
+	if subs == nil {
+		subs = []string{}
+	}
+	maint, _ := s.Svc.GetMaintenance()
+	canEdit, canPush, reviewMode := true, true, false
+	scopes := []string{}
+	if c, ok := core.CallerOf(r.Context()); ok {
+		if c.Person {
+			scopes = []string{"full"}
+		} else {
+			scopes = []string{c.Scope}
+			canEdit = c.Scope == "edit" || c.Scope == "full"
+			canPush = c.Scope == "full"
+			reviewMode = c.Scope == "read"
+		}
+	}
 	return map[string]any{
-		"root":        s.Svc.Repo.Dir,
-		"branch":      st.Branch,
-		"author":      fmt.Sprintf("%s <%s>", s.Svc.AuthorName, s.Svc.AuthorEmail),
-		"remote":      s.Svc.Remote(r.Context()),
-		"web":         s.Svc.WebURL(r.Context()),
-		"light":       s.Svc.Jobs.Light(),
-		"layout":      s.Svc.ResolveLayout(),
-		"checkDns":    checkDNS,
-		"meshSecrets": s.Svc.MeshSecrets != nil && s.Svc.MeshSecrets.Enabled(),
+		"root":              s.Svc.Repo.Dir,
+		"branch":            st.Branch,
+		"author":            fmt.Sprintf("%s <%s>", s.Svc.AuthorName, s.Svc.AuthorEmail),
+		"remote":            s.Svc.Remote(r.Context()),
+		"web":               s.Svc.WebURL(r.Context()),
+		"light":             s.Svc.Jobs.Light(),
+		"layout":            s.Svc.ResolveLayout(),
+		"checkDns":          checkDNS,
+		"substituters":      subs,
+		"meshSecrets":       s.Svc.MeshSecrets != nil && s.Svc.MeshSecrets.Enabled(),
+		"packsCount":        s.Svc.PacksCount(),
+		"maintenanceActive": maint.Active,
+		"maintenance":       maint,
+		"canEdit":           canEdit,
+		"canPush":           canPush,
+		"reviewMode":        reviewMode,
+		"scopes":            scopes,
 	}, err
 }
 

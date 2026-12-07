@@ -98,6 +98,9 @@
 
 <section class="panel" aria-label="Commit">
   <div class="commit-box">
+    {#if app.info?.author || app.status?.author}
+      <p class="muted small author" title="Commits are attributed to this identity">Author · {app.status?.author || app.info?.author}</p>
+    {/if}
     <label for="commit-message" class="label">Commit message</label>
     <textarea
       id="commit-message"
@@ -206,6 +209,9 @@
     flex-direction: column;
     align-items: flex-start;
     margin-bottom: var(--lh);
+  }
+  .author {
+    margin-bottom: calc(var(--lh) / 4);
   }
   textarea {
     margin-bottom: var(--lh);

@@ -184,6 +184,10 @@
             {:else}
               The working copy matches the last commit.
             {/if}
+            {#if app.status?.author || app.info?.author}
+              <span class="sep">·</span>
+              <span class="muted" title="Commit author">by {app.status?.author || app.info?.author}</span>
+            {/if}
           </p>
         </header>
 

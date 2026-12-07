@@ -5,6 +5,7 @@
   import MeshSecretsPanel from '../components/MeshSecretsPanel.svelte'
   import NotificationsPanel from '../components/NotificationsPanel.svelte'
   import SecretsPanel from '../components/SecretsPanel.svelte'
+  import SettingsOpsPanels from '../components/SettingsOpsPanels.svelte'
   import Switch from '../components/Switch.svelte'
   import TokensPanel from '../components/TokensPanel.svelte'
   import { bigText, frame } from '../lib/ascii'
@@ -61,7 +62,7 @@
     <div class="page-head">
       <div>
         <h1 class="big" aria-label="Settings" use:bigText={'Settings'}></h1>
-        <p class="sub">The repository Flake Management edits, notifications, secrets, API access, and shortcuts</p>
+        <p class="sub">The repository Flake Management edits, ops, notifications, secrets, API access, and shortcuts</p>
       </div>
     </div>
 
@@ -69,6 +70,8 @@
 
     <div class="cols">
       <div class="col">
+        <SettingsOpsPanels />
+
         <section class="card" aria-labelledby="set-repo" use:frame={{ title: 'Repository' }}>
           <h2 id="set-repo" class="sr-only">Repository</h2>
           <dl class="kv">

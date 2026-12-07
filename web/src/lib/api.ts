@@ -5,6 +5,7 @@ import type { ConfigFormat, HomeConfig, KeyringEntry } from './apps'
 /** web: the repository's page on Forgejo, or '' when the remote has none. */
 /** light: light mode, where this server checks nothing before a commit or a push. */
 /** layout: olympus | dendritic | auto-detected value; checkDns: hosts to resolve before checks; meshSecrets: Design B secrets dir is configured. */
+/** maintenanceActive: Colmena apply is outside the configured window; review / readOnly: session is view-only. */
 export type Info = {
   root: string
   branch: string
@@ -15,6 +16,10 @@ export type Info = {
   layout?: string
   checkDns?: string[]
   meshSecrets?: boolean
+  maintenanceActive?: boolean
+  review?: boolean
+  readOnly?: boolean
+  scope?: TokenScope
 }
 export type TreeEntry = { path: string; dir: boolean }
 export type FileData = { path: string; content: string; hash: string }
@@ -30,6 +35,8 @@ export type Status = {
   staged_checked: boolean
   /** The check the staged tree passed: the tree of what is pushed it compared with ('' for none), and the machines it built. */
   staged_check?: CheckPass
+  /** Commit author from git identity, when the server reports it. */
+  author?: string
 }
 /** evaluatedOnly instead of built: the server's checks do not build (checks.build = false), each machine builds itself. */
 export type CheckPass = { base: string; built: string[]; evaluatedOnly?: string[] }
@@ -51,6 +58,7 @@ export type Commit = { sha: string; short: string; author: string; email: string
 export type CommitDetail = { sha: string; author: string; email: string; date: string; message: string; diff: string }
 export type Target = { kind: 'nixos' | 'home' | 'darwin'; name: string; attr: string }
 export type JobState = 'queued' | 'running' | 'passed' | 'failed'
+export type ColmenaAction = 'apply' | 'build' | 'dry-run' | 'rollback'
 export type Job = {
   id: string
   /** update-branch: nix flake update for a scheduled update, never in the working copy. iso: an installer ISO. colmena: apply or build via Colmena. */
@@ -59,8 +67,8 @@ export type Job = {
   /** The machine of an options index or an installer ISO. */
   host?: string
   targets?: string[] | null
-  /** Colmena: apply, build, or dry-run (apply dry-activate). */
-  action?: 'apply' | 'build' | 'dry-run'
+  /** Colmena: apply, build, dry-run (apply dry-activate), or rollback to commit. */
+  action?: ColmenaAction
   tree?: string
   /** A check of this commit, not of the staged changes; branch: where a push brought it. */
   commit?: string
@@ -69,13 +77,15 @@ export type Job = {
   finished?: string
   summary?: CheckSummary
   output?: string
+  /** Outside maintenance window; Colmena apply needs force. */
+  maintenanceActive?: boolean
 }
 export type JobRequest =
   | { kind: 'check'; targets: string[] }
   | { kind: 'check'; commit: string }
   | { kind: 'lock' }
   | { kind: 'update'; inputs: string[] }
-  | { kind: 'colmena'; action: 'apply' | 'build' | 'dry-run'; targets: string[] }
+  | { kind: 'colmena'; action: ColmenaAction; targets: string[]; commit?: string; force?: boolean }
 export type TokenScope = 'read' | 'edit' | 'full'
 export type Token = { id: string; name: string; scope: TokenScope; created: string; expires?: string; last_used: string }
 
@@ -376,6 +386,19 @@ export function withQuery(path: string, params: Record<string, QueryValue>): str
 const get = <T>(path: string, params: Record<string, QueryValue> = {}) =>
   request<T>('GET', withQuery(path, params))
 const post = <T = void>(path: string, body: unknown = {}) => request<T>('POST', path, body)
+const put = <T = void>(path: string, body: unknown = {}) => request<T>('PUT', path, body)
+
+/** Backend still wiring: 404 → null so UI can show “backend updating”. */
+async function soft<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 501)) return null
+    throw e
+  }
+}
+
+export const BACKEND_UPDATING = 'backend updating'
 
 export const api = {
   login: (password: string) => post('/api/login', { password }),
@@ -534,6 +557,72 @@ export const api = {
     post<void>('/api/mesh-secrets/secret/delete', body),
   meshTokenPut: (host: string, token: string) => request<void>('PUT', '/api/mesh-secrets/token', { host, token }),
   meshTokenDelete: (host: string) => post<void>('/api/mesh-secrets/token/delete', { host }),
+
+  // ---- feature packs, preview, secrets bindings, tags, ops ----
+
+  featurePacks: () => soft(() => get<{ packs: FeaturePack[] }>('/api/feature-packs').then((r) => r.packs ?? [])),
+  saveFeaturePacks: (packs: FeaturePack[]) =>
+    soft(async () => {
+      for (const p of packs) await put('/api/feature-packs', p)
+      return get<{ packs: FeaturePack[] }>('/api/feature-packs')
+    }),
+  applyFeaturePack: (host: string, pack: string) => soft(() => post<{ ok?: boolean; enabled?: string[]; missing?: string[] }>('/api/feature-packs/apply', { host, pack })),
+  deleteFeaturePack: (name: string) => soft(() => request<void>('DELETE', '/api/feature-packs', { name })),
+
+  previewFeature: (host: string, feature: string, enable: boolean) =>
+    soft(() => post<FeaturePreview>('/api/features/preview', { host, feature, enable })),
+
+  migrateOlympusPlan: () => soft(() => get<OlympusMigratePlan>('/api/migrate/olympus')),
+  migrateOlympusConfirm: () => soft(() => post<{ done: string[] }>(withQuery('/api/migrate/olympus', { confirm: 1 }))),
+
+  featureSecrets: () => soft(() => get<{ bindings: Record<string, string[]> }>('/api/feature-secrets').then((r) => r.bindings ?? {})),
+  saveFeatureSecrets: (bindings: Record<string, string[]>) =>
+    soft(async () => {
+      await put('/api/feature-secrets', bindings)
+      return get<{ bindings: Record<string, string[]> }>('/api/feature-secrets')
+    }),
+  missingFeatureSecrets: (host?: string) =>
+    soft(() =>
+      get<{ missing?: MissingFeatureSecret[] }>('/api/feature-secrets', host ? { host } : {}).then((r) => r.missing ?? []),
+    ),
+
+  hostTags: () => soft(() => get<{ tags: Record<string, string[]> }>('/api/host-tags').then((r) => r.tags ?? {})),
+  saveHostTags: (tags: Record<string, string[]>) =>
+    soft(async () => {
+      await put('/api/host-tags', tags)
+      return get<{ tags: Record<string, string[]> }>('/api/host-tags')
+    }),
+
+  maintenance: () => soft(() => get<MaintenanceStatus>('/api/maintenance')),
+  saveMaintenance: (body: MaintenanceStatus) =>
+    soft(async () => {
+      await put('/api/maintenance', body)
+      return get<MaintenanceStatus>('/api/maintenance')
+    }),
+
+  fleetFreshness: () => soft(() => get<FleetFreshness>('/api/fleet/freshness')),
+  evalStats: () => soft(() => get<{ jobs: EvalStatJob[] }>('/api/eval-stats').then((r) => r.jobs ?? [])),
+  opsHealth: () => soft(() => get<OpsHealth>('/api/ops-health')),
+
+  /** Download audit export as a Blob (text or JSON lines). */
+  auditExport: async (): Promise<Blob | null> => {
+    try {
+      const res = await fetch('/api/audit/export', { credentials: 'same-origin' })
+      if (res.status === 401) unauthorized()
+      if (res.status === 404 || res.status === 501) return null
+      if (!res.ok) throw new ApiError(res.status, await errorMessage(res))
+      const ct = res.headers.get('content-type') ?? ''
+      if (ct.includes('application/json')) {
+        const body = (await res.json()) as { lines?: string[] } | string[]
+        const lines = Array.isArray(body) ? body : (body.lines ?? [])
+        return new Blob([lines.join('\n') + (lines.length ? '\n' : '')], { type: 'text/plain' })
+      }
+      return await res.blob()
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 501)) return null
+      throw e
+    }
+  },
 }
 
 // ---- dendritic features (modules/features, assigned via computers.nix) ----
@@ -543,6 +632,8 @@ export type DendriticFeature = { name: string; path: string; category: string; h
 // ---- mesh secrets (Design B: NIXMGR_MESH_SECRETS_DIR) ----
 
 export type MeshSecretScope = 'common' | 'host'
+/** Optional token expiry metadata when the backend reports it. */
+export type MeshTokenMeta = { host: string; expires?: string; expiringSoon?: boolean }
 export type MeshSecretsStatus = {
   enabled: boolean
   dir?: string
@@ -552,10 +643,40 @@ export type MeshSecretsStatus = {
   hosts: Record<string, string[]>
   /** Hostnames that have a mesh token stored (values never listed). */
   tokens: string[]
+  /** Per-host token expiry when the backend provides it. */
+  tokenMeta?: MeshTokenMeta[]
   /** Last audit.log lines from the store (timestamp action path; never values). */
   audit?: string[]
 }
 export type MeshSecretValue = { name: string; value: string; scope: MeshSecretScope; host?: string }
+
+// ---- feature packs / ops (Phase 5) ----
+
+export type FeaturePack = { name: string; description: string; features: string[] }
+export type FeaturePreview = { before: string; after: string; diff: string }
+export type OlympusMigratePlan = { steps: string[]; ready: boolean }
+export type MissingFeatureSecret = { feature: string; secret: string }
+export type MaintenanceWindow = {
+  days?: number[] | string
+  start?: string
+  end?: string
+  timezone?: string
+  label?: string
+}
+export type MaintenanceStatus = {
+  enabled: boolean
+  windows: MaintenanceWindow[]
+  note?: string
+  active?: boolean
+  next?: string
+}
+export type FreshnessHost = { name: string; commit: string; behind: number; ageHours: number; generation?: string }
+export type FleetFreshness = { head: string; hosts: FreshnessHost[] }
+export type EvalStatJob = { kind: string; state: string; ms: number; finished: string }
+export type OpsProbe = { ok: boolean; err?: string }
+export type OpsDnsProbe = OpsProbe & { server: string }
+export type OpsSubstituterProbe = OpsProbe & { url: string }
+export type OpsHealth = { dns: OpsDnsProbe[]; substituters: OpsSubstituterProbe[] }
 
 // ---- secrets (Settings) ----
 

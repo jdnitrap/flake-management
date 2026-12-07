@@ -129,6 +129,13 @@
 
 <svelte:window onclick={onWindowClick} onkeydown={(e) => e.key === 'Escape' && menu && (menu = '')} />
 
+{#if app.info?.maintenanceActive}
+  <div class="maint-banner" role="status" data-tone="warn" use:frame={{ kind: 'dash', title: 'Maintenance' }}>
+    <Icon name="alert" /> Outside maintenance window — Colmena apply blocked
+    <a class="link" href="#/settings">Settings</a>
+  </div>
+{/if}
+
 <header class="topbar" use:frame={{ animate: true }}>
   <div class="where">
     <Breadcrumbs />
@@ -225,6 +232,17 @@
 </header>
 
 <style>
+  .maint-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1ch 2ch;
+    align-items: baseline;
+    margin-bottom: calc(var(--lh) / 2);
+    color: var(--accent-strong, var(--accent));
+  }
+  .maint-banner :global(.ic) {
+    color: var(--accent);
+  }
   .topbar {
     position: sticky;
     top: 0;

@@ -34,6 +34,30 @@
     { label: 'Silent or unknown', value: count('silent'), tone: 'off', note: 'no recent report, or none' },
   ])
   const rows = $derived([...(ov?.machines ?? [])].sort((a, b) => sortRank(a) - sortRank(b) || a.host.localeCompare(b.host)))
+  /** Merge comin reports with recent Colmena jobs for a single ops timeline. */
+  const timeline = $derived.by(() => {
+    type Ev = { at: string; kind: string; host: string; detail: string }
+    const ev: Ev[] = []
+    for (const m of ov?.machines ?? []) {
+      for (const r of m.reports.slice(0, 5)) {
+        ev.push({
+          at: r.at,
+          kind: `comin:${r.phase}`,
+          host: m.host,
+          detail: `${r.status}${r.commit ? ` · ${r.commit.slice(0, 7)}` : ''}`,
+        })
+      }
+    }
+    for (const j of app.jobs.filter((x) => x.kind === 'colmena').slice(0, 12)) {
+      ev.push({
+        at: j.finished || j.started || '',
+        kind: `colmena:${j.action ?? 'run'}`,
+        host: (j.targets ?? []).join(',') || '—',
+        detail: j.state + (j.commit ? ` · ${j.commit.slice(0, 7)}` : ''),
+      })
+    }
+    return ev.filter((e) => e.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 24)
+  })
   let refreshing = $state(false)
   let colmenaOpen = $state(false)
   // Palette / deep links: #/deployments?colmena=1
@@ -120,6 +144,23 @@
       </div>
 
       <Rollout {ov} />
+
+      {#if timeline.length}
+        <section class="section" aria-labelledby="timeline-title">
+          <h2 id="timeline-title">Timeline</h2>
+          <p class="muted small">Recent comin reports merged with Colmena jobs. Use <button class="link" type="button" onclick={() => (colmenaOpen = true)}>Colmena…</button> → Try one for a single host.</p>
+          <ul class="timeline">
+            {#each timeline as e (e.at + e.kind + e.host + e.detail)}
+              <li>
+                <time class="muted" datetime={e.at} title={new Date(e.at).toLocaleString()}>{ago(e.at)}</time>
+                <span class="mono kind">{e.kind}</span>
+                <span class="mono">{e.host}</span>
+                <span class="muted">{e.detail}</span>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
       <section class="section" aria-labelledby="machines-title">
         <h2 id="machines-title">Machines</h2>
@@ -272,5 +313,21 @@
   }
   .setup-body {
     margin-top: var(--lh);
+  }
+  .timeline {
+    margin: calc(var(--lh) / 2) 0 var(--lh);
+    padding: 0;
+    list-style: none;
+  }
+  .timeline li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5ch 2ch;
+    align-items: baseline;
+    padding: 0.15em 0;
+    border-top: 1px solid var(--line);
+  }
+  .timeline .kind {
+    color: var(--accent);
   }
 </style>

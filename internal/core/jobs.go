@@ -58,6 +58,10 @@ type Jobs struct {
 	CheckDNS []string
 	// DataDir is NIXMGR_DATA; used for check-time resolv.conf when CheckDNS is set.
 	DataDir string
+	// ExpandColmenaTargets expands @tag (except @fleet) using host tags; optional.
+	ExpandColmenaTargets func([]string) ([]string, error)
+	// RefuseColmenaApply refuses apply/rollback outside a maintenance window; optional.
+	RefuseColmenaApply func(force bool) error
 
 	light    atomic.Bool // light mode (light.go)
 	modePath string      // where SetLight saves it; "" keeps it in memory only
@@ -113,11 +117,14 @@ type JobRequest struct {
 	Host    string   `json:"host,omitempty"`  // options index jobs
 	Names   []string `json:"names,omitempty"` // option value jobs
 	Hosts   []string `json:"hosts,omitempty"`
-	// Action is colmena's subcommand: apply (default), build, or dry-run / dryRun
-	// (mapped to colmena apply dry-activate).
+	// Action is colmena's subcommand: apply (default), build, dry-run / dryRun
+	// (mapped to colmena apply dry-activate), or rollback (apply at Commit via worktree).
 	Action string `json:"action,omitempty"`
-	// Commit is a commit to check instead of the staged changes: a full SHA.
+	// Commit is a commit to check instead of the staged changes: a full SHA;
+	// for colmena rollback, a 7+ hex rev.
 	Commit string `json:"commit,omitempty"`
+	// Force skips the maintenance-window gate for colmena apply/rollback.
+	Force bool `json:"force,omitempty"`
 	// Branch is the branch a webhook saw Commit pushed to. Never from a client.
 	Branch string `json:"-"`
 	// Base is the tree the machines are compared with, recorded when a check is
@@ -237,14 +244,16 @@ var (
 	colmenaTarget = regexp.MustCompile(`^@?[A-Za-z0-9]([A-Za-z0-9_-]{0,61}[A-Za-z0-9])?$`)
 )
 
+var commitRev = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
+
 // Submit validates and queues a job. A check records the staged tree and the
 // tree a push lands on now, so later staging or fetching does not change what
 // it validates.
 func (js *Jobs) Submit(ctx context.Context, req JobRequest) (*Job, error) {
 	var tree string
 	req.Base, req.Branch = "", ""
-	if req.Commit != "" && req.Kind != "check" {
-		return nil, errorf(ErrInvalid, "only a check takes a commit")
+	if req.Commit != "" && req.Kind != "check" && !(req.Kind == "colmena" && req.Action == "rollback") {
+		return nil, errorf(ErrInvalid, "only a check or colmena rollback takes a commit")
 	}
 	switch req.Kind {
 	case "check":
@@ -287,8 +296,12 @@ func (js *Jobs) Submit(ctx context.Context, req JobRequest) (*Job, error) {
 		case "build":
 		case "dry-run", "dryRun":
 			req.Action = "dry-run"
+		case "rollback":
+			if !commitRev.MatchString(req.Commit) {
+				return nil, errorf(ErrInvalid, "colmena rollback needs commit (7+ hex)")
+			}
 		default:
-			return nil, errorf(ErrInvalid, "colmena action must be apply, build or dry-run, not %q", req.Action)
+			return nil, errorf(ErrInvalid, "colmena action must be apply, build, dry-run or rollback, not %q", req.Action)
 		}
 		if len(req.Targets) == 0 {
 			return nil, errorf(ErrInvalid, "colmena needs at least one target (a hostname or @tag)")
@@ -296,6 +309,23 @@ func (js *Jobs) Submit(ctx context.Context, req JobRequest) (*Job, error) {
 		for _, t := range req.Targets {
 			if !colmenaTarget.MatchString(t) {
 				return nil, errorf(ErrInvalid, "invalid colmena target %q (hostname or @tag)", t)
+			}
+		}
+		if js.ExpandColmenaTargets != nil {
+			expanded, err := js.ExpandColmenaTargets(req.Targets)
+			if err != nil {
+				return nil, err
+			}
+			if len(expanded) == 0 {
+				return nil, errorf(ErrInvalid, "colmena targets expanded to no hosts")
+			}
+			req.Targets = expanded
+		}
+		if req.Action == "apply" || req.Action == "rollback" {
+			if js.RefuseColmenaApply != nil {
+				if err := js.RefuseColmenaApply(req.Force); err != nil {
+					return nil, err
+				}
 			}
 		}
 	default:
@@ -580,6 +610,7 @@ func (js *Jobs) colmenaBin() string {
 }
 
 // runColmena runs colmena apply|build|dry-activate --on <targets> --flake <repo>.
+// Rollback checks out Commit in a temporary worktree, applies there, then removes it.
 func (js *Jobs) runColmena(ctx context.Context, job *Job) error {
 	js.EnsureCheckResolv()
 	bin := js.colmenaBin()
@@ -589,6 +620,22 @@ func (js *Jobs) runColmena(ctx context.Context, job *Job) error {
 	}
 	on := strings.Join(job.Req.Targets, ",")
 	flake := js.Repo.Dir
+	cleanup := func() {}
+	if action == "rollback" {
+		rev := strings.TrimSpace(job.Req.Commit)
+		wt := filepath.Join(os.TempDir(), fmt.Sprintf("nixmgr-rollback-%s-%d", rev[:7], time.Now().UnixNano()))
+		fmt.Fprintf(job, "$ git worktree add --detach %s %s\n", wt, rev)
+		if _, err := js.Repo.git(ctx, "worktree", "add", "--detach", wt, rev); err != nil {
+			return fmt.Errorf("git worktree add: %v", err)
+		}
+		flake = wt
+		cleanup = func() {
+			_, _ = js.Repo.git(context.Background(), "worktree", "remove", "--force", wt)
+			_ = os.RemoveAll(wt)
+		}
+		defer cleanup()
+		action = "apply"
+	}
 	var args []string
 	switch action {
 	case "dry-run", "dryRun":
