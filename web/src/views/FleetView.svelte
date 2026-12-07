@@ -15,9 +15,11 @@
   <div class="graph">
     <ModelGate>
       {#if fleet.model}
-        <SvelteFlowProvider>
-          <FleetGraph model={fleet.model} {active} />
-        </SvelteFlowProvider>
+        <div class="flow-host">
+          <SvelteFlowProvider>
+            <FleetGraph model={fleet.model} {active} />
+          </SvelteFlowProvider>
+        </div>
       {/if}
     </ModelGate>
   </div>
@@ -31,10 +33,30 @@
     min-height: 0;
   }
   .wizard-slot:not(:empty) {
+    flex: none;
     padding: calc(var(--lh) / 2) 1ch 0;
   }
   .graph {
+    position: relative;
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
+  }
+  /* ModelGate renders empty states or children; give the graph a real box to fill. */
+  .graph :global(.empty-state) {
+    flex: 1;
+  }
+  .flow-host {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    height: 100%;
+  }
+  .flow-host :global(.fleet-flow),
+  .flow-host :global(.svelte-flow) {
+    width: 100%;
+    height: 100%;
+    min-height: 20rem;
   }
 </style>

@@ -71,10 +71,15 @@
   })
 
   function onOutside(e: MouseEvent) {
-    if (moreOpen && moreEl && !moreEl.contains(e.target as Node)) moreOpen = false
+    if (!moreOpen || !moreEl) return
+    if (!moreEl.contains(e.target as Node)) moreOpen = false
   }
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && moreOpen) moreOpen = false
+  }
+  function toggleMore(e: MouseEvent) {
+    e.stopPropagation()
+    moreOpen = !moreOpen
   }
 
   function openJob() {
@@ -107,7 +112,7 @@
   }
 </script>
 
-<svelte:window onclick={onOutside} onkeydown={onKey} />
+<svelte:window onpointerdown={onOutside} onkeydown={onKey} />
 
 {#snippet item(view: View, label: string, icon: IconName, key: string)}
   <a class="item" href={link(view)} aria-current={route.view === view ? 'page' : undefined} title={`${label} (g ${key})`} onclick={() => (moreOpen = false)}>
@@ -137,17 +142,18 @@
     <button
       class="item more-btn bare"
       class:active={moreActive}
-      aria-haspopup="true"
+      aria-haspopup="menu"
       aria-expanded={moreOpen}
+      aria-controls="nav-more-menu"
       aria-current={moreActive ? 'true' : undefined}
       title="More views"
-      onclick={() => (moreOpen = !moreOpen)}
+      onclick={toggleMore}
     >
       <Icon name="more" />
       {#if !collapsed}<span class="label">More ▾</span>{/if}
     </button>
     {#if moreOpen}
-      <div class="menu" role="menu" aria-label="More views">
+      <div id="nav-more-menu" class="menu" role="menu" aria-label="More views" onpointerdown={(e) => e.stopPropagation()}>
         {#each moreItems as i (i.view)}
           <a
             class="menu-item"
@@ -198,8 +204,8 @@
     gap: 0;
     width: 100%;
     height: calc(var(--lh) * 3);
-    overflow-x: auto;
-    overflow-y: hidden;
+    /* overflow must stay visible so the More menu is not clipped */
+    overflow: visible;
     padding: 0 1ch;
     border-bottom: 1px solid var(--line);
     background: var(--bg-rail);
@@ -339,12 +345,14 @@
   }
   .menu {
     position: absolute;
-    top: 100%;
+    top: calc(100% - 1px);
     left: 0;
-    z-index: 40;
+    z-index: 60;
     display: flex;
     flex-direction: column;
     min-width: 28ch;
+    max-height: min(70vh, calc(var(--lh) * 24));
+    overflow-y: auto;
     padding: calc(var(--lh) * 0.5) 0;
     border: 1px solid var(--line);
     background: var(--bg-raised);
