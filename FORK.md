@@ -37,8 +37,23 @@ Fork of [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos
 
 - Features view (`#/features`, `g t`), Colmena panel on Deployments, Mesh Secrets panel in Settings
 
+## Phase 4 polish (done)
+
+- Ember Atelier chrome: primary+More nav, breadcrumbs, job chip, keymap `?`, calm surfaces, Fleet AtelierDock
+- Features CRUD + computers.nix round-trip tests; CreateMachine writes `hostExtras`
+- Colmena apply blocked while comin rolls out; dry-run (`dry-activate`) action
+- Mesh secrets: rotate token, reveal TTL, server `audit.log`
+- Olympus→dendritic LayoutWizard (plan only, no auto-move)
+- Health surfaces `checks.dns` + dns-lock guidance on resolve failures
+
 ## Cutover
 
 - Zenbook flakebasic input `nixos-manager` → `github:jdnitrap/flake-management`
 - Module/binary still `services.nixos-manager` / `nixos-manager` for drop-in compatibility
+
+## Still optional
+
+- manager/fleet Modules UI parity; Harmonia binary-cache cookbook for dendritic fleets
+- Full dendritic e2e (Features → Changes → Colmena build)
+- Re-apply discarded demo1 openssh=false if still desired
 

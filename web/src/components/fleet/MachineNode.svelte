@@ -6,7 +6,7 @@
   import { arch } from '../../lib/format'
   import type { GNode } from '../../lib/graph'
   import { graphUi } from '../../lib/graphui.svelte'
-  import { go, machineLink } from '../../lib/router.svelte'
+  import { go, link, machineLink } from '../../lib/router.svelte'
   import MachineCard from '../MachineCard.svelte'
 
   let { id, data, sourcePosition, targetPosition }: NodeProps & { data: GNode & { kind: 'machine' } } = $props()
@@ -37,7 +37,9 @@
     <!-- What only this machine runs: shared features are nodes of their own. -->
     <ul class="solo chips" aria-label="Only on {data.host.name}">
       {#each data.chips as f (f.group + f.name)}
-        <li class="chip solo-chip g-{f.group}" class:lit={graphUi.selected === `f:${f.group}.${f.name}`} title={f.description || f.name}>{f.name}</li>
+        <li class="chip solo-chip g-{f.group}" class:lit={graphUi.selected === `f:${f.group}.${f.name}`} title={f.description || f.name}>
+          <button type="button" class="bare chip-btn" onclick={(e) => (e.stopPropagation(), go(link('features', [], { q: f.name })))}>{f.name}</button>
+        </li>
       {/each}
       {#if data.more}<li class="chip solo-chip more" title="{data.more} more: open the details panel to see them all">+{data.more}</li>{/if}
     </ul>
@@ -54,6 +56,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* Managed-file path is for the Machines grid; keep graph cards compact. */
+  .machine :global(.mc > .path) {
+    display: none;
   }
   /* What comin last did here, on the frame's bottom line. */
   .dep {
@@ -76,5 +82,10 @@
   }
   .t-off {
     --c: var(--fg-muted);
+  }
+  .chip-btn {
+    padding: 0;
+    color: inherit;
+    font: inherit;
   }
 </style>

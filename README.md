@@ -116,9 +116,13 @@ Logs: `journalctl -u nixos-manager`.
 1. Edit in the UI (or by hand in the flake).
 2. Check → commit → push.
 3. Each machine’s [comin](https://github.com/nlewo/comin) pulls and switches.
-4. Optional: Colmena apply from Deployments for an immediate push over SSH/Tailscale.
+4. Optional: Colmena **build** / **dry-run** / **apply** from Deployments (drawer). Prefer one path per host; apply is blocked while a comin rollout is live.
 
-Do not run Colmena and a local comin/rebuild switch on the same host at once.
+### Binary cache (optional)
+
+Enable Harmonia via `services.nixos-manager.cache` (upstream module) on the console host so Colmena/comin clients can substitute store paths instead of rebuilding. Point fleet machines at that cache URL in their Nix settings.
+
+Do not run Colmena apply and a local comin/rebuild switch on the same host at once.
 
 ## Development
 

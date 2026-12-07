@@ -2,6 +2,7 @@
   import type { Host } from '../lib/api'
   import { fleet } from '../lib/fleet.svelte'
   import { arch, firstLine, homeUsers, initial } from '../lib/format'
+  import { app } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
 
   /** Summary of one machine: used as the graph node and on the Machines grid. */
@@ -10,6 +11,10 @@
   const pending = $derived(fleet.pending.includes(host.name) && fleet.computing)
   const status = $derived(host.error ? 'err' : pending ? 'busy' : 'ok')
   const homes = $derived(homeUsers(host))
+  const pathHint = $derived(
+    host.managedFile ??
+      (app.info?.layout === 'dendritic' ? `manager/hosts/${host.name}/managed.json` : `hosts/${host.name}/managed.json`),
+  )
 </script>
 
 <div class="mc" class:err={!!host.error}>
@@ -18,6 +23,7 @@
     <span class="name" title={host.name}>{host.name}</span>
     {#if host.system}<span class="arch mono" title={host.system}>{arch(host.system)}</span>{/if}
   </div>
+  <p class="path mono" title={pathHint}>{pathHint}</p>
   {#if host.error}
     <p class="errline" title={host.error}>{firstLine(host.error)}</p>
     <span class="badge err foot-badge">Does not evaluate</span>
@@ -70,6 +76,14 @@
   }
   .arch {
     color: var(--fg-muted);
+  }
+  .path {
+    overflow: hidden;
+    color: var(--fg-faint);
+    font-size: 0.85em;
+    line-height: var(--lh);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .meta {
     display: flex;

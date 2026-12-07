@@ -47,8 +47,9 @@
 .fleet-flow .svelte-flow__edge-path {
   stroke-dasharray: 2 4;
 }
-.fleet-flow .svelte-flow__edge.grouped .svelte-flow__edge-path {
-  stroke: color-mix(in srgb, var(--c) 70%, transparent);
+.fleet-flow .svelte-flow__edge.grouped .svelte-flow__edge-path,
+.fleet-flow .svelte-flow__edge.shared .svelte-flow__edge-path {
+  stroke: color-mix(in srgb, var(--c, var(--accent)) 70%, transparent);
 }
 .fleet-flow .svelte-flow__edge.dim .svelte-flow__edge-path {
   opacity: 0.25;

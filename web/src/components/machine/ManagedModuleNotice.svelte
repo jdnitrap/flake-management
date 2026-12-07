@@ -30,7 +30,7 @@
   <section class="card notice" data-tone="warn" use:frame={{ title: 'An older managed.nix' }} role="status">
     <p>
       <Icon name="alert" />
-      {host.name} loads a <a class="mono" href={codeLink('modules/managed.nix')}>modules/managed.nix</a> from an older nixos-manager. It applies packages and options set here, but cannot {lacks.length > 1 ? `${lacks.slice(0, -1).join(', ')} or ${lacks.at(-1)}` : lacks[0]}.
+      {host.name} loads a <a class="mono" href={codeLink('modules/managed.nix')}>modules/managed.nix</a> from an older Flake Management (or nixos-manager) build. It applies packages and options set here, but cannot {lacks.length > 1 ? `${lacks.slice(0, -1).join(', ')} or ${lacks.at(-1)}` : lacks[0]}.
     </p>
     <button class="primary" disabled={busy} onclick={update}><Icon name="refresh" /> {busy ? 'Updating…' : 'Update managed.nix'}</button>
   </section>

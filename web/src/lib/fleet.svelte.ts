@@ -306,12 +306,12 @@ export async function updateManagedModule(home = false): Promise<boolean> {
       ? {
           title: `Update ${path}?`,
           message:
-            "It is replaced with this nixos-manager's version, which also applies removed and changed packages, home-manager users with their secrets, app settings and keyring entries, the Nix files next to managed.json, modules/managed.json, set for every machine, and the fleet modules in modules/fleet/. modules/managed-configs.py, which writes the app settings on the machines, is written next to it. Changes made to them by hand are replaced too: the diff shows in Changes before you commit.",
+            "It is replaced with this Flake Management version, which also applies removed and changed packages, home-manager users with their secrets, app settings and keyring entries, the Nix files next to managed.json, modules/managed.json, set for every machine, and the fleet modules in modules/fleet/. modules/managed-configs.py, which writes the app settings on the machines, is written next to it. Changes made to them by hand are replaced too: the diff shows in Changes before you commit.",
           ok: 'Update it',
         }
       : {
           title: `Create ${path}?`,
-          message: `It is this nixos-manager's module that applies each ${home ? 'standalone home' : 'machine'}'s managed.json, with modules/managed-configs.py next to it. Review them in Changes before you commit.`,
+          message: `It is this Flake Management module that applies each ${home ? 'standalone home' : 'machine'}'s managed.json, with modules/managed-configs.py next to it. Review them in Changes before you commit.`,
           ok: 'Create it',
         },
   )
@@ -335,7 +335,7 @@ export async function updateReportModule(): Promise<boolean> {
   const url = localOnly(location.hostname) ? '' : location.origin
   const ok = await confirmBox({
     title: 'Update the deployment report module?',
-    message: `modules/report-deployment.sh and modules/report-deployments.nix are replaced with this nixos-manager's. Each machine comin deploys without loading them gets a custom.nix next to its managed.json that loads them, and each one without an address gets the one the fleet reports to${url ? ` (${url} when none does yet)` : ''} in its managed.json. Changes made to the module by hand are replaced: the diff shows in Changes before you commit and push.`,
+    message: `modules/report-deployment.sh and modules/report-deployments.nix are replaced with this Flake Management copy. Each machine comin deploys without loading them gets a custom.nix next to its managed.json that loads them, and each one without an address gets the one the fleet reports to${url ? ` (${url} when none does yet)` : ''} in its managed.json. Changes made to the module by hand are replaced: the diff shows in Changes before you commit and push.`,
     ok: 'Update it',
   })
   if (!ok) return false

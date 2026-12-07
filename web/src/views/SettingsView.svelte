@@ -1,6 +1,7 @@
 <script lang="ts">
   import ForgejoPanel from '../components/ForgejoPanel.svelte'
   import Icon from '../components/Icon.svelte'
+  import LayoutWizard from '../components/LayoutWizard.svelte'
   import MeshSecretsPanel from '../components/MeshSecretsPanel.svelte'
   import NotificationsPanel from '../components/NotificationsPanel.svelte'
   import SecretsPanel from '../components/SecretsPanel.svelte'
@@ -9,7 +10,7 @@
   import { bigText, frame } from '../lib/ascii'
   import { api } from '../lib/api'
   import { app } from '../lib/state.svelte'
-  import { applyTheme, theme } from '../lib/theme.svelte'
+  import { applyCalm, applyTheme, theme } from '../lib/theme.svelte'
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const shortcuts: [string[], string][] = [
@@ -23,11 +24,13 @@
     [['g', 't'], 'Features'],
     [['g', 'o'], 'Options'],
     [['g', 'a'], 'Health'],
+    [['g', 'd'], 'Deployments / Colmena'],
     [['g', 'i'], 'Inputs'],
     [['g', 'c'], 'Changes'],
     [['g', 'h'], 'History'],
     [['g', 'e'], 'Code'],
     [['g', ','], 'Settings'],
+    [['?'], 'Keymap help'],
     [['Esc'], 'Close the details panel or a dialog'],
     [[mac ? '⌘' : 'Ctrl', 'S'], 'Save the open file (Code)'],
     [[mac ? '⌘' : 'Ctrl', 'Enter'], 'Commit (in the commit message)'],
@@ -58,9 +61,11 @@
     <div class="page-head">
       <div>
         <h1 class="big" aria-label="Settings" use:bigText={'Settings'}></h1>
-        <p class="sub">The repository this console edits, notifications, secrets, API access, and shortcuts</p>
+        <p class="sub">The repository Flake Management edits, notifications, secrets, API access, and shortcuts</p>
       </div>
     </div>
+
+    <LayoutWizard />
 
     <div class="cols">
       <div class="col">
@@ -141,13 +146,21 @@
             <button class="bare" aria-pressed={theme.name === 'night'} onclick={() => applyTheme('night')}>Night</button>
             <button class="bare" aria-pressed={theme.name === 'print'} onclick={() => applyTheme('print')}>Print</button>
           </div>
-          <p class="muted">Night is the default. Print is the same console on greenbar paper, for daylight. This browser remembers the choice.</p>
+          <p class="muted">Night is Ember Atelier copper-on-ink. Print is warm parchment for daylight. This browser remembers the choice.</p>
+          <div class="row" style="margin-top: var(--lh)">
+            <button class="bare" aria-pressed={theme.calm} onclick={() => applyCalm(!theme.calm)}>Calm surfaces</button>
+            <span class="muted">Softer frames; less chrome noise than the upstream Cellwork rail.</span>
+          </div>
         </section>
 
         <section class="card" aria-labelledby="set-about" use:frame={{ title: 'About' }}>
           <h2 id="set-about" class="sr-only">About</h2>
           <div class="about">
             <pre class="art" aria-hidden="true">{'   ╱╲╱╲\n  │ ◇ │\n ╱──◆──╲\n  │ ◇ │\n   ╲╱╲╱'}</pre>
+            <p>
+              <strong>Flake Management</strong>
+              <span class="muted"> — Ember Atelier UI for a NixOS flake fleet (fork of nixos-manager).</span>
+            </p>
             <p class="muted">The story shown before login: how NixOS and this console fit together. <a href="#/intro">Watch the intro again</a>.</p>
           </div>
         </section>

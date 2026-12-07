@@ -64,13 +64,16 @@
 <footer class="modeline">
   <b class="mode">◇ {repoName}</b>
   {#if branch}<span><Icon name="branch" /> {branch}</span>{/if}
+  {#if app.info?.layout}<span class="chip" title="Managed write layout">layout:{app.info.layout}</span>{/if}
+  {#if app.info?.checkDns?.length}<span class="chip" title="Check DNS override">dns</span>{/if}
+  {#if app.info?.meshSecrets}<span class="chip" title="Design B mesh secrets">mesh</span>{/if}
   {#if health.insights}
     <a class="counts" href="#/health" title="Errors, warnings and suggestions on Health">
       <i class="err">✖</i> {count('error')} <i class="warn">▲</i> {count('warning')} <i class="info">◆</i> {count('info')}
     </a>
   {/if}
   <span class="ticker" role="status">{#if line}› <span use:typed={line}></span>{/if}</span>
-  <span class="keys"><kbd>{mac ? '⌘' : '^'}K</kbd> palette <kbd>g</kbd>+letter go <kbd>/</kbd> search</span>
+  <span class="keys"><kbd>{mac ? '⌘' : '^'}K</kbd> palette <kbd>g</kbd>+letter go <kbd>/</kbd> search <kbd>?</kbd> keys</span>
   <span class="time num">{time}</span>
 </footer>
 
@@ -92,6 +95,10 @@
     padding: 0 1ch;
     color: var(--on-accent);
     background: var(--accent-fill);
+  }
+  .chip {
+    color: var(--accent);
+    letter-spacing: 0.02em;
   }
   .counts {
     color: inherit;

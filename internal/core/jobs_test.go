@@ -373,6 +373,12 @@ func TestColmenaSubmitValidation(t *testing.T) {
 	if err != nil || j.Req.Action != "apply" {
 		t.Fatalf("default action: %+v %v", j.Req, err)
 	}
+	for _, a := range []string{"dry-run", "dryRun"} {
+		j, err = s.Jobs.Submit(ctx, JobRequest{Kind: "colmena", Action: a, Targets: []string{"web"}})
+		if err != nil || j.Req.Action != "dry-run" {
+			t.Fatalf("dry-run %q: %+v %v", a, j, err)
+		}
+	}
 }
 
 // A new repository has nothing tracked yet (the starter flake is written but

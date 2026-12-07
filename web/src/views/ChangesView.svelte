@@ -117,6 +117,21 @@
     })
   })
 
+  // #/changes?path=<file>, e.g. from Features after editing computers.nix.
+  let linkedPath = ''
+  $effect(() => {
+    const path = route.view === 'changes' ? route.query.path : ''
+    if (!path) return
+    untrack(() => {
+      if (linkedPath !== path) {
+        linkedPath = path
+        side = 'commit'
+        app.inspect = { kind: 'diff', staged: false, path }
+      }
+      replace(link('changes'))
+    })
+  })
+
   let doc = $state<HTMLElement>()
   // A file picked in the list scrolls the combined diff to it.
   $effect(() => {

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { api } from '../lib/api'
-  import { frame, typed } from '../lib/ascii'
-  import { fleet, healthy, targetName } from '../lib/fleet.svelte'
-  import { link, machineLink, route } from '../lib/router.svelte'
+  import { frame } from '../lib/ascii'
+  import { fleet, healthy } from '../lib/fleet.svelte'
+  import { link, machineLink } from '../lib/router.svelte'
   import { mergeBranch, noRemote, pullOrPush, repo } from '../lib/repo.svelte'
   import { app, fileTabs, logout, refresh, syncOpenTabs } from '../lib/state.svelte'
   import { report, toast } from '../lib/ui.svelte'
+  import Breadcrumbs from './Breadcrumbs.svelte'
   import Icon from './Icon.svelte'
 
   let menu = $state<'' | 'branch' | 'user'>('')
@@ -17,23 +18,6 @@
   const status = $derived(app.status)
   const current = $derived(status?.branch || app.info?.branch || '')
   const busy = $derived(repo.busy)
-  const titles: Record<string, string> = {
-    fleet: 'Fleet',
-    machines: 'Machines',
-    packages: 'Packages',
-    services: 'Services',
-    options: 'Options',
-    health: 'Health',
-    deployments: 'Deployments',
-    inputs: 'Inputs',
-    changes: 'Changes',
-    history: 'History',
-    code: 'Code',
-    settings: 'Settings',
-  }
-  const crumb = $derived(route.view === 'machines' && route.parts[0] ? targetName(route.parts[0]) : route.view === 'options' && route.parts[0] ? route.parts[0] : '')
-  // The title is typed into the bar as you arrive: λ Machines › workstation.
-  const where = $derived((titles[route.view] ?? '') + (crumb ? ' › ' + crumb : ''))
 
   /** The evaluation state; a click goes where the problem is. */
   const model = $derived.by(() => {
@@ -147,9 +131,10 @@
 
 <header class="topbar" use:frame={{ animate: true }}>
   <div class="where">
-    <span class="prompt" aria-hidden="true">◇</span>
-    <span class="sr-only">{where}</span>
-    <b class="title" aria-hidden="true" use:typed={where}></b>
+    <Breadcrumbs />
+    {#if current}
+      <span class="ctx mono" title="Current branch">{current}</span>
+    {/if}
   </div>
 
   <span class="spacer"></span>
@@ -241,23 +226,26 @@
 
 <style>
   .topbar {
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 5; /* its menus open over the page */
     display: flex;
     flex: none;
     align-items: baseline;
     gap: 2ch;
     white-space: nowrap;
+    background: var(--bg);
   }
   .where {
     display: flex;
-    gap: 1ch;
+    gap: 2ch;
+    align-items: baseline;
     min-width: 0;
     overflow: hidden;
   }
-  .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .ctx {
+    flex: none;
+    color: var(--fg-faint);
   }
   .model {
     color: var(--fg);

@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"regexp"
@@ -119,6 +120,152 @@ func (s *Service) SetHostFeature(host, feature string, enable bool) error {
 	}
 	_, err = s.Write(computersPath, next, hash)
 	return err
+}
+
+// CreateFeature writes modules/features/<category>/<name>.nix (dendritic only).
+// Category defaults to "custom". Does not assign the feature to any host.
+func (s *Service) CreateFeature(name, category string) (DendriticFeature, error) {
+	if s.ResolveLayout() != LayoutDendritic {
+		return DendriticFeature{}, errorf(ErrInvalid, "features are only available in a dendritic fleet (modules/computers.nix)")
+	}
+	name = strings.TrimSpace(name)
+	category = strings.TrimSpace(category)
+	if category == "" {
+		category = "custom"
+	}
+	if !moduleName.MatchString(name) {
+		return DendriticFeature{}, errorf(ErrInvalid, "invalid feature name %q: letters, digits, _ and -, starting with a letter or _", name)
+	}
+	if !moduleName.MatchString(category) {
+		return DendriticFeature{}, errorf(ErrInvalid, "invalid feature category %q: letters, digits, _ and -, starting with a letter or _", category)
+	}
+	list, err := s.ListFeatures()
+	if err != nil {
+		return DendriticFeature{}, err
+	}
+	for _, f := range list.Features {
+		if f.Name == name {
+			return DendriticFeature{}, errorf(ErrConflict, "there is already a feature %s at %s", name, f.Path)
+		}
+	}
+	p := path.Join("modules/features", category, name+".nix")
+	stub := fmt.Sprintf(`# Created by Flake Management (dendritic feature stub). Hand-edit freely.
+{
+  flake.modules.nixos.%q = { pkgs, lib, config, ... }: {
+    # Add options for this feature.
+  };
+}
+`, name)
+	if _, err := s.Write(p, stub, ""); err != nil {
+		return DendriticFeature{}, err
+	}
+	return DendriticFeature{Name: name, Path: p, Category: category, Hosts: []string{}}, nil
+}
+
+// DeleteFeature removes the feature file if found and strips it from every host in computers.nix.
+func (s *Service) DeleteFeature(name string) error {
+	if s.ResolveLayout() != LayoutDendritic {
+		return errorf(ErrInvalid, "features are only available in a dendritic fleet (modules/computers.nix)")
+	}
+	name = strings.TrimSpace(name)
+	if !moduleName.MatchString(name) {
+		return errorf(ErrInvalid, "invalid feature name %q: letters, digits, _ and -, starting with a letter or _", name)
+	}
+	list, err := s.ListFeatures()
+	if err != nil {
+		return err
+	}
+	var found *DendriticFeature
+	for i := range list.Features {
+		if list.Features[i].Name == name {
+			found = &list.Features[i]
+			break
+		}
+	}
+	if found == nil {
+		return errorf(ErrNotFound, "there is no feature %s", name)
+	}
+	for host, feats := range list.HostFeatures {
+		if slices.Contains(feats, name) {
+			if err := s.SetHostFeature(host, name, false); err != nil {
+				return err
+			}
+		}
+	}
+	return s.Delete(found.Path)
+}
+
+// EnsureHostInComputers inserts host into hostExtras with the given feature refs
+// (e.g. openssh, host-<name>) when the host is not already listed.
+func (s *Service) EnsureHostInComputers(host string, features []string) error {
+	if !machineName.MatchString(host) {
+		return errorf(ErrInvalid, "invalid machine name %q", host)
+	}
+	for _, f := range features {
+		if !moduleName.MatchString(f) {
+			return errorf(ErrInvalid, "invalid feature name %q: letters, digits, _ and -, starting with a letter or _", f)
+		}
+	}
+	content, hash, err := s.Read(computersPath)
+	if err != nil {
+		return err
+	}
+	next, err := insertHostExtras(content, host, features)
+	if err != nil {
+		return err
+	}
+	if next == content {
+		return nil
+	}
+	_, err = s.Write(computersPath, next, hash)
+	return err
+}
+
+// insertHostExtras adds a host = [ features… ]; block before the closing } of hostExtras.
+func insertHostExtras(content, host string, features []string) (string, error) {
+	loc := hostExtrasOpen.FindStringIndex(content)
+	if loc == nil {
+		return "", errorf(ErrInvalid, "%s has no hostExtras = { … } block", computersPath)
+	}
+	if _, ok := parseHostExtras(content)[host]; ok {
+		return content, nil
+	}
+	depth := 1
+	closeAt := -1
+	for i := loc[1]; i < len(content); i++ {
+		switch content[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				closeAt = i
+			}
+		}
+		if closeAt >= 0 {
+			break
+		}
+	}
+	if closeAt < 0 {
+		return "", errorf(ErrInvalid, "%s hostExtras is not closed", computersPath)
+	}
+	openLineStart := strings.LastIndex(content[:loc[0]], "\n") + 1
+	openIndent := content[openLineStart:loc[0]]
+	hostIndent := openIndent + "  "
+	listIndent := hostIndent + "  "
+	var block strings.Builder
+	block.WriteString(hostIndent)
+	block.WriteString(host)
+	block.WriteString(" = [\n")
+	for _, f := range features {
+		block.WriteString(listIndent)
+		block.WriteString("features.")
+		block.WriteString(f)
+		block.WriteByte('\n')
+	}
+	block.WriteString(hostIndent)
+	block.WriteString("];\n")
+	return content[:closeAt] + block.String() + content[closeAt:], nil
 }
 
 // parseHostExtras reads modules/computers.nix and returns host → feature names.

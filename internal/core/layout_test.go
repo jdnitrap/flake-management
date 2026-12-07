@@ -52,11 +52,12 @@ func TestCreateMachineDendritic(t *testing.T) {
 	if strings.Join(res.Files, " ") != strings.Join(want, " ") {
 		t.Fatalf("files: %v", res.Files)
 	}
-	if res.Registered {
-		t.Fatal("expected snippet for computers.nix")
+	if !res.Registered {
+		t.Fatalf("expected Registered after writing hostExtras; snippet=%q", res.Snippet)
 	}
-	if !strings.Contains(res.Snippet, "labbox") || !strings.Contains(res.Snippet, "host-labbox") {
-		t.Fatalf("snippet: %q", res.Snippet)
+	c, _, err := s.Read("modules/computers.nix")
+	if err != nil || !strings.Contains(c, "labbox") || !strings.Contains(c, "features.host-labbox") {
+		t.Fatalf("computers.nix: %q %v", c, err)
 	}
 	v, err := s.ManagedView("labbox")
 	if err != nil || !v.Exists || v.Path != "manager/hosts/labbox/managed.json" {

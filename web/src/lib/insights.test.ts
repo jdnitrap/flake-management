@@ -65,5 +65,18 @@ describe('insights', () => {
   it('uses the console words for Code only machines', () => {
     expect(insightTitle({ ...ssh, id: 'not-managed', hosts: ['pi'] })).toBe('pi is Code only')
     expect(insightTitle({ ...ssh, id: 'not-managed', hosts: ['pi', 'x'] })).toBe('2 machines are Code only')
+    expect(insightDetail({ ...ssh, id: 'not-managed', hosts: ['pi'], detail: 'x' })).toMatch(/managed\.json/)
+  })
+
+  it('appends dns-lock guidance for resolution failures', () => {
+    const d = insightDetail({
+      ...ssh,
+      id: 'eval-error',
+      title: 'eval failed',
+      detail: 'Temporary failure in name resolution for cache.nixos.org',
+      hosts: ['pi'],
+    })
+    expect(d).toMatch(/dns-lock/)
+    expect(d).toMatch(/checks\.dns/)
   })
 })

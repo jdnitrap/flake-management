@@ -52,6 +52,13 @@ func (s *Server) meshSecretRoutes(api *http.ServeMux) {
 		m = core.OpenMeshSecrets("")
 	}
 	api.HandleFunc("GET /api/mesh-secrets", get(func(r *http.Request) (any, error) { return m.Status(), nil }))
+	api.HandleFunc("GET /api/mesh-secrets/audit", get(func(r *http.Request) (any, error) {
+		lines, err := m.AuditLines(40)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"lines": lines}, nil
+	}))
 	getSecret := get(func(r *http.Request) (any, error) {
 		q := r.URL.Query()
 		v, err := m.GetSecret(q.Get("scope"), q.Get("host"), q.Get("name"))

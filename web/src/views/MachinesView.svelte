@@ -133,7 +133,7 @@
     gap: var(--lh) 2ch;
   }
   .machine {
-    height: calc(var(--lh) * 6);
+    height: calc(var(--lh) * 7);
     color: inherit;
   }
   .home {

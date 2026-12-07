@@ -162,8 +162,9 @@
       selectable: false,
       focusable: false,
       deletable: false,
-      class: [e.group && 'grouped', rel && (rel.edges.has(e.id) ? 'hl' : 'dim')].filter(Boolean).join(' '),
-      style: e.group ? `--c: var(--g-${e.group})` : undefined,
+      // Shared feature/module wires use copper accent; other edges stay the default line.
+      class: [e.group && 'grouped shared', rel && (rel.edges.has(e.id) ? 'hl' : 'dim')].filter(Boolean).join(' '),
+      style: e.group ? '--c: var(--accent)' : undefined,
     })),
   )
   // Lit wires carry packets: fleet.css shifts their dashes one cell per tick of the clock (still under reduced motion).

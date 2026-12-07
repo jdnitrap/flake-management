@@ -2,12 +2,14 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // MeshSecrets is the Design B filesystem store (secrets + per-host tokens).
@@ -34,6 +36,7 @@ type MeshSecretsStatus struct {
 	Common  []string            `json:"common"`
 	Hosts   map[string][]string `json:"hosts"`
 	Tokens  []string            `json:"tokens"` // hostnames that have a token file
+	Audit   []string            `json:"audit,omitempty"` // last audit.log lines (no secret values)
 }
 
 func (m *MeshSecrets) Status() MeshSecretsStatus {
@@ -75,7 +78,58 @@ func (m *MeshSecrets) Status() MeshSecretsStatus {
 		}
 		slices.Sort(st.Tokens)
 	}
+	st.Audit, _ = m.AuditLines(20)
 	return st
+}
+
+func (m *MeshSecrets) auditPath() string {
+	if !m.Enabled() {
+		return ""
+	}
+	return filepath.Join(m.Dir, "audit.log")
+}
+
+// appendAudit writes one line: timestamp action path (never a secret value).
+func (m *MeshSecrets) appendAudit(action, rel string) {
+	p := m.auditPath()
+	if p == "" {
+		return
+	}
+	line := fmt.Sprintf("%s %s %s\n", time.Now().UTC().Format(time.RFC3339), action, rel)
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(line)
+}
+
+// AuditLines returns the last n non-empty lines of audit.log (oldest first among those).
+func (m *MeshSecrets) AuditLines(n int) ([]string, error) {
+	if err := m.require(); err != nil {
+		return nil, err
+	}
+	if n <= 0 {
+		n = 20
+	}
+	b, err := os.ReadFile(m.auditPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	var lines []string
+	for _, l := range raw {
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines, nil
 }
 
 func (m *MeshSecrets) listNames(dir string) ([]string, error) {
@@ -162,7 +216,15 @@ func (m *MeshSecrets) PutSecret(scope, host, name, value string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
 	}
-	return writeFileMode(p, []byte(value), 0o640)
+	if err := writeFileMode(p, []byte(value), 0o640); err != nil {
+		return err
+	}
+	rel := "secrets/common/" + name
+	if scope == "host" {
+		rel = "secrets/hosts/" + host + "/" + name
+	}
+	m.appendAudit("put", rel)
+	return nil
 }
 
 // DeleteSecret removes one secret file.
@@ -173,9 +235,15 @@ func (m *MeshSecrets) DeleteSecret(scope, host, name string) error {
 	}
 	if err := os.Remove(p); errors.Is(err, fs.ErrNotExist) {
 		return errorf(ErrNotFound, "no secret %s", name)
-	} else {
+	} else if err != nil {
 		return err
 	}
+	rel := "secrets/common/" + name
+	if scope == "host" {
+		rel = "secrets/hosts/" + host + "/" + name
+	}
+	m.appendAudit("delete", rel)
+	return nil
 }
 
 // PutToken writes a host bearer token (mode 0600).
@@ -191,7 +259,11 @@ func (m *MeshSecrets) PutToken(host, token string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return writeFileMode(p, []byte(token+"\n"), 0o600)
+	if err := writeFileMode(p, []byte(token+"\n"), 0o600); err != nil {
+		return err
+	}
+	m.appendAudit("put", "tokens/"+host)
+	return nil
 }
 
 // DeleteToken removes a host token file.
@@ -202,9 +274,11 @@ func (m *MeshSecrets) DeleteToken(host string) error {
 	}
 	if err := os.Remove(p); errors.Is(err, fs.ErrNotExist) {
 		return errorf(ErrNotFound, "no token for %s", host)
-	} else {
+	} else if err != nil {
 		return err
 	}
+	m.appendAudit("delete", "tokens/"+host)
+	return nil
 }
 
 func writeFileMode(path string, data []byte, mode fs.FileMode) error {

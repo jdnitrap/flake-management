@@ -4,11 +4,16 @@
   import { age, plural } from '../../lib/format'
   import type { GNode } from '../../lib/graph'
   import { graphUi } from '../../lib/graphui.svelte'
+  import { go, link } from '../../lib/router.svelte'
   import Icon, { type IconName } from '../Icon.svelte'
 
   /** Features, files, packages, users, homes and flake inputs. */
   let { id, data, sourcePosition, targetPosition }: NodeProps & { data: GNode } = $props()
   const dim = $derived(!!graphUi.lit && !graphUi.lit.has(id))
+
+  function openFeature() {
+    if (data.kind === 'feature' || data.kind === 'package') go(link('features', [], { q: data.name }))
+  }
 
   const icon: Record<string, IconName> = { file: 'file', package: 'package', user: 'user', home: 'user', input: 'input' }
   const featureIcon: Record<string, IconName> = { services: 'services', programs: 'terminal', virtualisation: 'box', hardware: 'cpu' }
@@ -30,6 +35,7 @@
   const count = $derived(data.kind === 'feature' || data.kind === 'package' ? data.hosts.length : data.kind === 'file' ? data.hosts.length : 0)
 </script>
 
+<!-- Double-click a feature/module pill to filter Features by that name. -->
 <div
   class="node pill lift k-{data.kind} {data.kind === 'feature' ? 'g-' + data.group : ''}"
   class:dim
@@ -37,6 +43,8 @@
   class:tall={!!sub}
   class:err={data.kind === 'home' && !!data.home.error}
   data-tone={data.kind === 'home' && data.home.error ? 'err' : undefined}
+  role="presentation"
+  ondblclick={openFeature}
   use:frame={{ kind: graphUi.selected === id ? 'heavy' : 'square', lift: true, animate: true }}>
   <Handle type="target" position={targetPosition ?? Position.Left} isConnectable={false} />
   <span class="ico"><Icon name={data.kind === 'feature' ? featureIcon[data.group] ?? 'services' : icon[data.kind]} /></span>

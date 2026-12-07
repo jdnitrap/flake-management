@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte'
+  import Drawer from '../components/Drawer.svelte'
   import { bigText, frame, odometer } from '../lib/ascii'
   import ColmenaPanel from '../components/deployments/ColmenaPanel.svelte'
   import DeployBadge from '../components/deployments/DeployBadge.svelte'
@@ -9,7 +10,7 @@
   import { api, type MachineDeployment } from '../lib/api'
   import { excerpt, failedStep, forgetQuestion, rollingOut, short, sortRank, tileOf } from '../lib/deployments'
   import { deploys, loadDeployments, watchDeployments } from '../lib/deployments.svelte'
-  import { link, machineLink } from '../lib/router.svelte'
+  import { link, machineLink, replace, route } from '../lib/router.svelte'
   import { app } from '../lib/state.svelte'
   import { confirmBox, report } from '../lib/ui.svelte'
   import { ago } from '../lib/util'
@@ -34,6 +35,19 @@
   ])
   const rows = $derived([...(ov?.machines ?? [])].sort((a, b) => sortRank(a) - sortRank(b) || a.host.localeCompare(b.host)))
   let refreshing = $state(false)
+  let colmenaOpen = $state(false)
+  // Palette / deep links: #/deployments?colmena=1
+  $effect(() => {
+    if (route.view === 'deployments' && route.query.colmena === '1') {
+      colmenaOpen = true
+      replace(link('deployments'))
+    }
+  })
+  const applyBlockedReason = $derived(
+    live
+      ? 'A comin rollout is in progress on reporting machines. Colmena apply is disabled so it does not fight the switch; build and dry-run are still available.'
+      : '',
+  )
   async function refresh() {
     refreshing = true
     await loadDeployments()
@@ -56,13 +70,21 @@
       <div>
         <h1 class="big" aria-label="Deployments" use:bigText={'Deployments'}></h1>
         <p class="sub">What comin deployed on each machine, as the machines report it</p>
+        <p class="muted small path-hint">comin pulls after push; Colmena pushes now (drawer). Prefer one path per host.</p>
       </div>
       <span class="spacer"></span>
       <div class="tools">
         {#if live}<span class="badge busy" title="A machine is catching up with a recent commit: checking every few seconds">Rolling out</span>{/if}
+        <button onclick={() => (colmenaOpen = true)} title="Build or apply with Colmena"><Icon name="deploy" /> Colmena…</button>
         <button onclick={refresh} disabled={refreshing} title="Ask for the reports again"><Icon name="refresh" /> Refresh</button>
       </div>
     </div>
+
+    {#if colmenaOpen}
+      <Drawer title="Colmena" onclose={() => (colmenaOpen = false)} width={640}>
+        <ColmenaPanel applyBlocked={live} applyBlockedReason={applyBlockedReason} />
+      </Drawer>
+    {/if}
 
     {#if deploys.error && !ov}
       <div class="empty-state" role="alert">
@@ -85,7 +107,6 @@
           </div>
         </div>
         <DeploySetup {ov} />
-        <ColmenaPanel />
       </section>
     {:else}
       <div class="tiles">
@@ -99,8 +120,6 @@
       </div>
 
       <Rollout {ov} />
-
-      <ColmenaPanel />
 
       <section class="section" aria-labelledby="machines-title">
         <h2 id="machines-title">Machines</h2>
@@ -154,6 +173,10 @@
 </div>
 
 <style>
+  .path-hint {
+    margin-top: calc(var(--lh) / 4);
+    max-width: 64ch;
+  }
   .page-head .tools {
     align-items: baseline;
   }

@@ -6,10 +6,19 @@
   import { app, startJob } from '../../lib/state.svelte'
 
   /** Push or build selected hosts with Colmena (job kind colmena). */
+  let {
+    applyBlocked = false,
+    applyBlockedReason = '',
+  }: {
+    /** Live comin rollout on selected targets: disable apply (build still allowed). */
+    applyBlocked?: boolean
+    applyBlockedReason?: string
+  } = $props()
+
   const hostNames = $derived(healthy().map((h) => h.name).sort())
   let selected = $state<string[]>([])
   let useFleet = $state(false)
-  let action = $state<'apply' | 'build'>('apply')
+  let action = $state<'apply' | 'build' | 'dry-run'>('apply')
   let logOpen = $state(true)
 
   const targets = $derived(useFleet ? ['@fleet'] : selected)
@@ -19,6 +28,8 @@
     const shown = i?.kind === 'job' ? app.jobs.find((j) => j.id === i.id && j.kind === 'colmena') : undefined
     return shown ?? app.jobs.find((j) => j.kind === 'colmena')
   })
+  const blockApply = $derived(applyBlocked && action === 'apply')
+  const actionLabel = $derived(action === 'apply' ? 'Colmena apply' : action === 'build' ? 'Colmena build' : 'Colmena dry-run')
 
   function toggleHost(h: string) {
     useFleet = false
@@ -26,13 +37,13 @@
   }
 
   async function run() {
-    if (!targets.length) return
+    if (!targets.length || blockApply) return
     logOpen = true
     await startJob({ kind: 'colmena', action, targets })
   }
 </script>
 
-<section class="card colmena" aria-labelledby="colmena-title" use:frame={{ title: 'Colmena' }}>
+<div class="colmena" aria-labelledby="colmena-title">
   <h2 id="colmena-title" class="sr-only">Colmena</h2>
   <p class="muted">
     Build or apply selected machines with Colmena against this working copy. Prefer comin for routine deploys; use Colmena for a one-shot push.
@@ -46,6 +57,7 @@
     <div class="seg" role="group" aria-label="Colmena action">
       <button type="button" class="bare" aria-pressed={action === 'apply'} onclick={() => (action = 'apply')}>apply</button>
       <button type="button" class="bare" aria-pressed={action === 'build'} onclick={() => (action = 'build')}>build</button>
+      <button type="button" class="bare" aria-pressed={action === 'dry-run'} onclick={() => (action = 'dry-run')}>dry-run</button>
     </div>
   </div>
 
@@ -75,10 +87,16 @@
     {/if}
   {/if}
 
+  {#if blockApply && applyBlockedReason}
+    <p class="blocked muted" role="status" data-tone="warn" use:frame={{ kind: 'dash', title: 'Apply paused' }}>
+      <Icon name="alert" /> {applyBlockedReason}
+    </p>
+  {/if}
+
   <div class="actions">
-    <button class="primary" disabled={running || !targets.length} onclick={run}>
+    <button class="primary" disabled={running || !targets.length || blockApply} onclick={run}>
       <Icon name="deploy" />
-      {running ? 'Colmena running…' : action === 'apply' ? 'Colmena apply' : 'Colmena build'}
+      {running ? 'Colmena running…' : actionLabel}
     </button>
     {#if targets.length && !useFleet}<span class="muted small">{targets.join(', ')}</span>{/if}
   </div>
@@ -94,20 +112,21 @@
       {#if logOpen}<div class="log">{#key job.id}<JobLog jobId={job.id} compact />{/key}</div>{/if}
     </div>
   {/if}
-</section>
+</div>
 
 <style>
   .colmena {
     display: grid;
     gap: calc(var(--lh) / 2);
-    margin-bottom: var(--lh);
   }
-  .warn {
+  .warn,
+  .blocked {
     display: flex;
     gap: 1ch;
     align-items: baseline;
   }
-  .warn :global(.ic) {
+  .warn :global(.ic),
+  .blocked :global(.ic) {
     color: var(--warn, var(--accent));
   }
   .row {

@@ -3,6 +3,7 @@
   import Boot from './components/Boot.svelte'
   import CommandPalette, { togglePalette } from './components/CommandPalette.svelte'
   import Dialog from './components/Dialog.svelte'
+  import KeymapHelp from './components/KeymapHelp.svelte'
   import Login from './components/Login.svelte'
   import ModeLine from './components/ModeLine.svelte'
   import NavRail from './components/NavRail.svelte'
@@ -72,7 +73,7 @@
     if (app.info && fleet.model?.tree) loadInsights()
   })
 
-  let collapsed = $state(localStorage.getItem('nixmgr.rail') ? localStorage.getItem('nixmgr.rail') === 'collapsed' : innerWidth < 1200)
+  let collapsed = $state(localStorage.getItem('nixmgr.rail') ? localStorage.getItem('nixmgr.rail') === 'collapsed' : innerWidth < 1400)
 
   // Files may change behind our back (API clients, git on the server); catch up when the window regains focus.
   let lastFocus = 0
@@ -194,6 +195,7 @@
 {#if app.needLogin && (app.info || loginOpen)}<Login dismiss={app.info ? undefined : () => (loginOpen = false)} />{/if}
 {#if pkgSearch.open && !app.needLogin}<PackageSearch />{/if}
 {#if app.info && !app.needLogin}<CommandPalette />{/if}
+{#if app.info && !app.needLogin}<KeymapHelp />{/if}
 <Dialog />
 <Toasts />
 

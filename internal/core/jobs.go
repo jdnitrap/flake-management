@@ -102,7 +102,7 @@ func newJobs(repo *Repo) *Jobs {
 //     attribute; or, with Commit, the same for a commit (see CheckCommit);
 //   - "lock": nix flake lock of the working copy;
 //   - "update": nix flake update of Inputs (all when empty) of the working copy;
-//   - "colmena": colmena apply|build --on Targets --flake <working copy>.
+//   - "colmena": colmena apply|build|dry-run --on Targets --flake <working copy>.
 //
 // The server's own work adds "update-branch": nix flake update of every input
 // of a commit's tree, whose flake.lock becomes the job's Result (updates.go).
@@ -113,7 +113,8 @@ type JobRequest struct {
 	Host    string   `json:"host,omitempty"`  // options index jobs
 	Names   []string `json:"names,omitempty"` // option value jobs
 	Hosts   []string `json:"hosts,omitempty"`
-	// Action is colmena's subcommand: apply (default) or build.
+	// Action is colmena's subcommand: apply (default), build, or dry-run / dryRun
+	// (mapped to colmena apply dry-activate).
 	Action string `json:"action,omitempty"`
 	// Commit is a commit to check instead of the staged changes: a full SHA.
 	Commit string `json:"commit,omitempty"`
@@ -284,8 +285,10 @@ func (js *Jobs) Submit(ctx context.Context, req JobRequest) (*Job, error) {
 		case "", "apply":
 			req.Action = "apply"
 		case "build":
+		case "dry-run", "dryRun":
+			req.Action = "dry-run"
 		default:
-			return nil, errorf(ErrInvalid, "colmena action must be apply or build, not %q", req.Action)
+			return nil, errorf(ErrInvalid, "colmena action must be apply, build or dry-run, not %q", req.Action)
 		}
 		if len(req.Targets) == 0 {
 			return nil, errorf(ErrInvalid, "colmena needs at least one target (a hostname or @tag)")
@@ -576,7 +579,7 @@ func (js *Jobs) colmenaBin() string {
 	return "colmena"
 }
 
-// runColmena runs colmena apply|build --on <targets> --flake <repo>.
+// runColmena runs colmena apply|build|dry-activate --on <targets> --flake <repo>.
 func (js *Jobs) runColmena(ctx context.Context, job *Job) error {
 	js.EnsureCheckResolv()
 	bin := js.colmenaBin()
@@ -586,7 +589,14 @@ func (js *Jobs) runColmena(ctx context.Context, job *Job) error {
 	}
 	on := strings.Join(job.Req.Targets, ",")
 	flake := js.Repo.Dir
-	args := []string{action, "--on", on, "--flake", flake}
+	var args []string
+	switch action {
+	case "dry-run", "dryRun":
+		// Colmena 0.5: positional goal on apply (not a long flag).
+		args = []string{"apply", "dry-activate", "--on", on, "--flake", flake}
+	default:
+		args = []string{action, "--on", on, "--flake", flake}
+	}
 	fmt.Fprintf(job, "$ %s %s\n", bin, strings.Join(args, " "))
 	cmd := exec.CommandContext(ctx, bin, args...)
 	ownGroup(cmd)

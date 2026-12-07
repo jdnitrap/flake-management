@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -61,6 +62,15 @@ func TestMeshSecretsCRUD(t *testing.T) {
 	st = m.Status()
 	if len(st.Tokens) != 0 || len(st.Common) != 0 {
 		t.Fatalf("after delete: %+v", st)
+	}
+	lines, err := m.AuditLines(20)
+	if err != nil || len(lines) < 4 {
+		t.Fatalf("audit: %v %v", lines, err)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "secret-wifi") || strings.Contains(l, "tok-ilenovo") {
+			t.Fatalf("audit leaked value: %q", l)
+		}
 	}
 
 	isErr(t, m.PutSecret("other", "", "x", "v"), ErrInvalid)

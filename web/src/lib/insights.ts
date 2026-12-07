@@ -14,9 +14,17 @@ export function insightTitle(i: Insight): string {
   if (i.id === 'not-managed') return i.hosts.length === 1 ? `${i.hosts[0]} is Code only` : `${i.hosts.length} machines are Code only`
   return i.title
 }
+const DNS_HINT =
+  /resolve|dns|nxdomain|temporary failure in name resolution/i
+const DNS_GUIDANCE =
+  ' Host may use dns-lock; console checks.dns overrides only inside nixos-manager.'
+
 export function insightDetail(i: Insight): string {
   if (i.id === 'not-managed') return 'They do not load their managed.json, so nothing on them can be changed by clicking here. Open a machine to turn on editing.'
-  return i.detail
+  const detail = i.detail ?? ''
+  const blob = `${i.title ?? ''} ${detail} ${i.id ?? ''}`
+  if (DNS_HINT.test(blob) && !detail.includes('dns-lock')) return detail + DNS_GUIDANCE
+  return detail
 }
 
 /** A package that every machine but one has: the package name, from the insight id. */

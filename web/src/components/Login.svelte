@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Buf, frame, scene } from '../lib/ascii'
+  import { Buf, frame, scene, still } from '../lib/ascii'
   import { ApiError } from '../lib/api'
   import { app, login } from '../lib/state.svelte'
-  import { grid, planet, stars } from '../intro/scenes'
 
   /** When set, the dialog can be closed (Escape or the link) to go back to the intro behind it. */
   let { dismiss }: { dismiss?: () => void } = $props()
@@ -12,29 +11,44 @@
   let error = $state('')
   let busy = $state(false)
   let el: HTMLDialogElement
-  let starsEl: HTMLPreElement
-  let globe: HTMLPreElement
-  let hot: HTMLPreElement
+  let kilnEl: HTMLPreElement
+  let emberEl: HTMLPreElement
 
   // A modal dialog keeps the workspace (and any unsaved edits) behind it but out of reach.
   onMount(() => el.showModal())
 
-  // Behind the dialog the planet rises over the horizon under the stars.
+  // Copper kiln / ember horizon behind the dialog (static when motion is reduced).
   onMount(() => {
-    const paint = scene(globe, (t) => {
-      const { cols, rows } = grid()
-      const L = { stars: new Buf(cols, rows), globe: new Buf(cols, rows), hot: new Buf(cols, rows), warm: new Buf(cols, rows) }
-      stars(L.stars, t)
-      planet(L, cols * 0.5, rows * 1.25, rows * 0.75, t * 0.03, 0, 0.8)
-      starsEl.textContent = L.stars.toString()
-      hot.textContent = L.hot.toString()
-      return L.globe.toString()
+    const W = 72
+    const H = 18
+    const ART = ['     ╱◇╲', '    ╱─◆─╲', '   ╱──◇──╲', '  ╱───◆───╲', ' ╱────◇────╲', '╱─────◆─────╲']
+    const paint = scene(kilnEl, (t) => {
+      const hot = still ? 2 : Math.floor(t / 5) % 3
+      const kiln = new Buf(W, H)
+      const ember = new Buf(W, H)
+      const ox = Math.floor((W - 14) / 2)
+      const oy = Math.floor(H / 2) - 2
+      for (let y = 0; y < ART.length; y++) {
+        const row = [...ART[y]]
+        for (let x = 0; x < row.length; x++) {
+          let c = row[x]
+          if (c === '◇' && y === hot) c = '◆'
+          else if (c === '◇' && !still) c = '·'
+          if (c !== ' ') kiln.set(ox + x, oy + y, c)
+        }
+      }
+      // Ember band on the horizon line.
+      const hy = oy + ART.length
+      for (let x = 0; x < W; x++) {
+        const pulse = still ? 1 : (Math.sin(x * 0.35 + t * 0.2) + 1) / 2
+        const ch = pulse > 0.7 ? '◆' : pulse > 0.4 ? '◇' : '·'
+        ember.set(x, hy, ch)
+        if (pulse > 0.55) ember.set(x, hy - 1, '·')
+      }
+      emberEl.textContent = ember.toString()
+      return kiln.toString()
     })
-    addEventListener('resize', paint)
-    return () => {
-      paint.stop()
-      removeEventListener('resize', paint)
-    }
+    return () => paint.stop()
   })
 
   async function submit(e: SubmitEvent) {
@@ -62,9 +76,8 @@
   onclose={() => (dismiss ? dismiss() : app.needLogin && el.isConnected && el.showModal())}
   aria-labelledby="login-title"
 >
-  <pre class="stars" aria-hidden="true" bind:this={starsEl}></pre>
-  <pre class="globe" aria-hidden="true" bind:this={globe}></pre>
-  <pre class="hot" aria-hidden="true" bind:this={hot}></pre>
+  <pre class="kiln" aria-hidden="true" bind:this={kilnEl}></pre>
+  <pre class="ember" aria-hidden="true" bind:this={emberEl}></pre>
   <form class="modal" onsubmit={submit} use:frame={{ kind: 'double', shadow: true, animate: true, title: '◇ Flake Management' }}>
     <h1 id="login-title" class="sr-only">Flake Management</h1>
     <pre class="mark" aria-hidden="true">{MARK}</pre>
@@ -83,7 +96,7 @@
 </dialog>
 
 <style>
-  /* Login is a screen of its own: the night sky and the planet, and the one double frame. */
+  /* Login is a screen of its own: the kiln and ember horizon, and the one double frame. */
   dialog.screen {
     background: var(--bg);
   }
@@ -93,13 +106,10 @@
     overflow: hidden;
     pointer-events: none;
   }
-  .stars {
-    color: var(--fg-faint);
-  }
-  .globe {
+  .kiln {
     color: var(--accent-fill);
   }
-  .hot {
+  .ember {
     color: var(--accent);
     text-shadow: var(--glow);
   }

@@ -59,8 +59,8 @@ export type Job = {
   /** The machine of an options index or an installer ISO. */
   host?: string
   targets?: string[] | null
-  /** Colmena: apply or build. */
-  action?: 'apply' | 'build'
+  /** Colmena: apply, build, or dry-run (apply dry-activate). */
+  action?: 'apply' | 'build' | 'dry-run'
   tree?: string
   /** A check of this commit, not of the staged changes; branch: where a push brought it. */
   commit?: string
@@ -75,7 +75,7 @@ export type JobRequest =
   | { kind: 'check'; commit: string }
   | { kind: 'lock' }
   | { kind: 'update'; inputs: string[] }
-  | { kind: 'colmena'; action: 'apply' | 'build'; targets: string[] }
+  | { kind: 'colmena'; action: 'apply' | 'build' | 'dry-run'; targets: string[] }
 export type TokenScope = 'read' | 'edit' | 'full'
 export type Token = { id: string; name: string; scope: TokenScope; created: string; expires?: string; last_used: string }
 
@@ -518,10 +518,14 @@ export const api = {
 
   /** Dendritic features (modules/features + computers.nix assignment). */
   features: () => get<{ features: DendriticFeature[] }>('/api/features').then((r) => r.features ?? []),
+  createFeature: (name: string, category?: string) =>
+    post<DendriticFeature>('/api/features', { name, category: category || undefined }),
   assignFeature: (host: string, feature: string, enable: boolean) =>
     post<{ ok?: boolean } | DendriticFeature>('/api/features/assign', { host, feature, enable }),
+  deleteFeature: (name: string) => post<void>(`/api/features/${encodeURIComponent(name)}/delete`, {}),
 
   meshSecrets: () => get<MeshSecretsStatus>('/api/mesh-secrets'),
+  meshSecretsAudit: () => get<{ lines: string[] }>('/api/mesh-secrets/audit').then((r) => r.lines ?? []),
   meshSecretGet: (scope: MeshSecretScope, name: string, host?: string) =>
     get<MeshSecretValue>('/api/mesh-secrets/secret', { scope, name, host }),
   meshSecretPut: (body: { scope: MeshSecretScope; host?: string; name: string; value: string }) =>
@@ -548,6 +552,8 @@ export type MeshSecretsStatus = {
   hosts: Record<string, string[]>
   /** Hostnames that have a mesh token stored (values never listed). */
   tokens: string[]
+  /** Last audit.log lines from the store (timestamp action path; never values). */
+  audit?: string[]
 }
 export type MeshSecretValue = { name: string; value: string; scope: MeshSecretScope; host?: string }
 

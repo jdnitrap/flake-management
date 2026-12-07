@@ -126,6 +126,11 @@
       </div>
       <span class="spacer"></span>
       <div class="tools">
+        {#if app.info?.checkDns?.length}
+          <span class="chip mono" title="Nameservers used for checks inside the Flake Management service (BindPaths over resolv.conf)">
+            check dns: {app.info.checkDns.join(', ')}
+          </span>
+        {/if}
         {#if health.computing || fleet.computing}<span class="badge busy">Evaluating…</span>{/if}
         <button onclick={loadInsights} disabled={health.computing} title="Ask for the findings again"><Icon name="refresh" /> Check again</button>
       </div>
@@ -194,6 +199,18 @@
 </div>
 
 <style>
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1ch;
+    align-items: baseline;
+  }
+  .tools .chip {
+    padding: 0 1ch;
+    border: 1px solid var(--line);
+    color: var(--fg-muted);
+    background: var(--bg-raised);
+  }
   .group + .group {
     margin-top: var(--lh);
   }

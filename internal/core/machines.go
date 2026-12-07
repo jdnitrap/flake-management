@@ -481,15 +481,20 @@ func (s *Service) CreateMachine(spec MachineSpec) (MachineCreated, error) {
 		res.Files = append(res.Files, f.path)
 	}
 	flake, _, _ := s.Read("flake.nix")
-	computers, _, _ := s.Read("modules/computers.nix")
+	computers, _, computersErr := s.Read("modules/computers.nix")
 	switch {
 	case layout == LayoutDendritic:
-		res.Registered = strings.Contains(computers, spec.Name+" =") || strings.Contains(computers, `"`+spec.Name+`"`)
+		res.Registered = computersErr == nil && (strings.Contains(computers, spec.Name+" =") || strings.Contains(computers, `"`+spec.Name+`"`))
 		if !res.Registered {
-			res.Snippet = fmt.Sprintf(`    %s = [
+			feats := []string{"openssh", "host-" + spec.Name}
+			if err := s.EnsureHostInComputers(spec.Name, feats); err == nil {
+				res.Registered = true
+			} else {
+				res.Snippet = fmt.Sprintf(`    %s = [
       features.openssh
       features.host-%s
     ];`, spec.Name, spec.Name)
+			}
 		}
 	default:
 		res.Registered = strings.Contains(flake, "readDir ./hosts")

@@ -1,23 +1,29 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Switch from '../components/Switch.svelte'
   import { api, type DendriticFeature } from '../lib/api'
   import { bigText, frame } from '../lib/ascii'
   import { fleet, healthy } from '../lib/fleet.svelte'
   import { plural } from '../lib/format'
-  import { codeLink, go } from '../lib/router.svelte'
+  import { moduleNameOk } from '../lib/modules'
+  import { codeLink, go, link, route } from '../lib/router.svelte'
   import { app } from '../lib/state.svelte'
-  import { report, toast } from '../lib/ui.svelte'
+  import { confirmBox, report, toast } from '../lib/ui.svelte'
 
   /** Dendritic feature modules under modules/features, assigned per host in computers.nix. */
   let features = $state<DendriticFeature[] | null>(null)
   let error = $state('')
-  let filter = $state('')
+  let filter = $state(route.query.feature ?? route.query.q ?? '')
   let busy = $state('') // `${feature}|${host}` while toggling
+  let creating = $state(false)
+  let newName = $state('')
+  let newCategory = $state('custom')
+  let createBusy = $state(false)
 
   const hosts = $derived(healthy().map((h) => h.name).sort())
   const dendritic = $derived(app.info?.layout === 'dendritic' || !!features?.length)
+  const olympus = $derived(app.info?.layout === 'olympus' || (!!app.info?.layout && app.info.layout !== 'dendritic'))
   const q = $derived(filter.trim().toLowerCase())
   const list = $derived((features ?? []).filter((f) => !q || [f.name, f.path, f.category, ...f.hosts].join(' ').toLowerCase().includes(q)))
   const byCategory = $derived.by(() => {
@@ -29,6 +35,22 @@
       m.set(c, xs)
     }
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b))
+  })
+  const nameProblem = $derived(
+    !newName
+      ? ''
+      : !moduleNameOk(newName)
+        ? 'Letters, digits, _ and -, starting with a letter or _'
+        : (features ?? []).some((f) => f.name === newName)
+          ? `There is already a feature ${newName}`
+          : '',
+  )
+  const categoryProblem = $derived(!newCategory.trim() || moduleNameOk(newCategory.trim()) ? '' : 'Letters, digits, _ and -, starting with a letter or _')
+
+  // Fleet and palette link here with ?q= or ?feature=.
+  $effect(() => {
+    const seed = route.query.feature ?? route.query.q
+    if (seed !== undefined) untrack(() => (filter = seed))
   })
 
   async function load() {
@@ -42,19 +64,76 @@
   }
   onMount(load)
 
-  async function toggle(f: DendriticFeature, host: string, enable: boolean) {
+  const COMPUTERS = 'modules/computers.nix'
+  function viewComputers() {
+    app.inspect = { kind: 'diff', staged: false, path: COMPUTERS }
+    go(link('changes', [], { path: COMPUTERS }))
+  }
+
+  async function assign(f: DendriticFeature, host: string, enable: boolean, opts?: { quiet?: boolean }) {
     const key = `${f.name}|${host}`
+    const prev = f.hosts
+    const next = new Set(prev)
+    if (enable) next.add(host)
+    else next.delete(host)
+    f.hosts = [...next].sort()
+    features = features ? [...features] : features
     busy = key
     try {
       await api.assignFeature(host, f.name, enable)
-      const next = new Set(f.hosts)
-      if (enable) next.add(host)
-      else next.delete(host)
-      f.hosts = [...next].sort()
-      features = features ? [...features] : features
-      toast(`${enable ? 'Enabled' : 'Disabled'} ${f.name} on ${host}`, 'ok', undefined, { label: 'View changes', run: () => go('#/changes') })
+      if (!opts?.quiet) {
+        toast(`${enable ? 'Enabled' : 'Disabled'} ${f.name} on ${host}`, 'ok', undefined, [
+          { label: 'Undo', run: () => void assign(f, host, !enable, { quiet: true }) },
+          { label: 'View changes', run: viewComputers },
+        ])
+      } else {
+        toast(`${enable ? 'Enabled' : 'Disabled'} ${f.name} on ${host}`, 'ok', undefined, { label: 'View changes', run: viewComputers })
+      }
     } catch (e) {
+      f.hosts = prev
+      features = features ? [...features] : features
       report(e, `Cannot ${enable ? 'enable' : 'disable'} ${f.name}`)
+    } finally {
+      busy = ''
+    }
+  }
+
+  const toggle = (f: DendriticFeature, host: string, enable: boolean) => assign(f, host, enable)
+
+  async function create(e: SubmitEvent) {
+    e.preventDefault()
+    if (!newName || nameProblem || categoryProblem) return
+    createBusy = true
+    try {
+      await api.createFeature(newName.trim(), newCategory.trim() || 'custom')
+      toast(`Created feature ${newName.trim()}`, 'ok', undefined, { label: 'View changes', run: () => go('#/changes') })
+      creating = false
+      newName = ''
+      newCategory = 'custom'
+      await load()
+    } catch (err) {
+      report(err, 'Cannot create feature')
+    } finally {
+      createBusy = false
+    }
+  }
+
+  async function remove(f: DendriticFeature) {
+    const hostsNote = f.hosts.length ? ` It will also be removed from ${f.hosts.join(', ')} in computers.nix.` : ''
+    const ok = await confirmBox({
+      title: `Delete ${f.name}?`,
+      message: `Delete ${f.path}?${hostsNote}`,
+      ok: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
+    busy = `del|${f.name}`
+    try {
+      await api.deleteFeature(f.name)
+      toast(`Deleted ${f.name}`, 'ok', undefined, { label: 'View changes', run: () => go('#/changes') })
+      await load()
+    } catch (err) {
+      report(err, `Cannot delete ${f.name}`)
     } finally {
       busy = ''
     }
@@ -74,9 +153,31 @@
       <span class="spacer"></span>
       <div class="tools">
         <span class="field"><Icon name="filter" /><input class="search" type="search" placeholder="Filter features" aria-label="Filter features" data-search bind:value={filter} /></span>
+        {#if dendritic || app.info?.layout === 'dendritic'}
+          <button class="primary" onclick={() => (creating = !creating)} aria-expanded={creating}><Icon name="plus" /> New feature</button>
+        {/if}
         <button onclick={load} title="Reload features"><Icon name="refresh" /> Refresh</button>
       </div>
     </div>
+
+    {#if creating}
+      <form class="card create" use:frame={{ title: 'New feature' }} onsubmit={create}>
+        <label>
+          <span>Name</span>
+          <input class="mono" bind:value={newName} placeholder="my-vpn" required aria-invalid={!!nameProblem} />
+        </label>
+        <span class="small" class:err={!!nameProblem} class:muted={!nameProblem}>{nameProblem || `Writes modules/features/${newCategory.trim() || 'custom'}/${newName || '<name>'}.nix`}</span>
+        <label>
+          <span>Category</span>
+          <input class="mono" bind:value={newCategory} placeholder="custom" aria-invalid={!!categoryProblem} />
+        </label>
+        <span class="small" class:err={!!categoryProblem} class:muted={!categoryProblem}>{categoryProblem || 'Folder under modules/features/'}</span>
+        <div class="row">
+          <button class="primary" type="submit" disabled={createBusy || !newName || !!nameProblem || !!categoryProblem}>{createBusy ? 'Creating…' : 'Create feature'}</button>
+          <button type="button" class="ghost" onclick={() => (creating = false)}>Cancel</button>
+        </div>
+      </form>
+    {/if}
 
     {#if error && !features?.length}
       <div class="empty card" role="alert" use:frame={'dash'}>
@@ -87,18 +188,39 @@
       </div>
     {:else if features === null}
       <p class="muted">Reading features…</p>
+    {:else if !features.length && olympus}
+      <div class="empty card teach" use:frame={{ kind: 'dash', title: app.info?.layout === 'olympus' ? 'Olympus layout' : 'Not dendritic' }}>
+        <p>
+          <strong>
+            {#if app.info?.layout === 'olympus'}
+              This repo is Olympus layout.
+            {:else}
+              This working copy looks like <span class="mono">{app.info?.layout}</span>, not dendritic.
+            {/if}
+          </strong>
+        </p>
+        <p class="muted">
+          Dendritic fleets keep reusable modules under <span class="mono">modules/features/</span> and assign them to hosts in
+          <span class="mono">modules/computers.nix</span>. Non-dendritic layouts configure machines directly — there is no feature
+          assignment matrix here.
+        </p>
+        <p class="muted">
+          To use dendritic features, structure the flake that way (or switch layout in settings). Then this page lists each feature and
+          which hosts enable it; toggles write <span class="mono">computers.nix</span>.
+        </p>
+        <div class="row">
+          <a class="btn primary" href="#/settings"><Icon name="settings" /> Open settings</a>
+          {#if !fleet.model}<span class="muted small">Fleet model not loaded yet.</span>{/if}
+        </div>
+      </div>
     {:else if !features.length}
       <div class="empty card" use:frame={'dash'}>
         <p><strong>No features yet.</strong></p>
         <p class="muted">
-          {#if app.info?.layout && app.info.layout !== 'dendritic'}
-            This working copy looks like <span class="mono">{app.info.layout}</span>, not dendritic. Features live under
-            <span class="mono">modules/features/</span> and are assigned in <span class="mono">modules/computers.nix</span>.
-          {:else}
-            Add Nix modules under <span class="mono">modules/features/</span>; assign them to hosts in
-            <span class="mono">modules/computers.nix</span>. Edits here write that assignment file.
-          {/if}
+          Create one here, or add Nix modules under <span class="mono">modules/features/</span>; assign them to hosts in
+          <span class="mono">modules/computers.nix</span>.
         </p>
+        <button class="primary" onclick={() => (creating = true)}><Icon name="plus" /> New feature</button>
         {#if !fleet.model}<p class="muted small">Fleet model not loaded yet.</p>{/if}
       </div>
     {:else}
@@ -116,7 +238,7 @@
             <h2 id="cat-{category}">{category}</h2>
             <div class="table-wrap">
               <table class="data">
-                <thead><tr><th>Feature</th><th>Path</th><th>Hosts</th></tr></thead>
+                <thead><tr><th>Feature</th><th>Path</th><th>Hosts</th><th></th></tr></thead>
                 <tbody>
                   {#each items as f (f.name)}
                     <tr>
@@ -140,6 +262,9 @@
                             {/each}
                           </ul>
                         {/if}
+                      </td>
+                      <td class="ops">
+                        <button class="small ghost" type="button" disabled={busy === `del|${f.name}`} onclick={() => remove(f)} title="Delete feature file">Delete</button>
                       </td>
                     </tr>
                   {/each}
@@ -213,5 +338,32 @@
   }
   .empty {
     max-width: 72ch;
+  }
+  .teach .row,
+  .create .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1ch 2ch;
+    align-items: baseline;
+    margin-top: calc(var(--lh) / 2);
+  }
+  .create {
+    display: grid;
+    gap: calc(var(--lh) / 2);
+    margin-bottom: var(--lh);
+    max-width: 56ch;
+  }
+  .create label {
+    display: grid;
+    grid-template-columns: 10ch 1fr;
+    gap: 1ch;
+    align-items: baseline;
+  }
+  .create .err {
+    color: var(--danger);
+  }
+  .ops {
+    white-space: nowrap;
+    text-align: right;
   }
 </style>

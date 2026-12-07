@@ -121,11 +121,12 @@
         {/each}
       </ul>
       {@const first = n.hosts[0]?.host ?? healthy[0]?.name}
-      {#if first}
-        <div class="actions">
+      <div class="actions">
+        <a class="btn" href={link('features', [], { q: n.name })}><Icon name="box" /> Open in Features</a>
+        {#if first}
           <a class="btn" href={link('options', [first], { q: `${n.group}.${n.name}.` })}><Icon name="sliders" /> Configure options</a>
-        </div>
-      {/if}
+        {/if}
+      </div>
     {:else if node.kind === 'file'}
       {@const path = node.path}
       <h3>Used by {plural(node.hosts.length, 'machine')}</h3>
