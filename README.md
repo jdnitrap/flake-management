@@ -1,5 +1,9 @@
 # Flake Management
 
+<p align="center">
+  <img src="docs/images/intro.gif" width="800" alt="Flake Management Ember Atelier: copper-on-ink banner with ◇ kiln mark and ember glow">
+</p>
+
 Self-hosted web console for a NixOS fleet kept in one git flake. Fork of
 [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos-manager)
 with a distinct **Ember Atelier** UI and support for **dendritic** fleets.
@@ -9,6 +13,18 @@ can cut over by changing the flake input URL.
 
 **Repo:** https://github.com/jdnitrap/flake-management  
 **Layout notes:** [FORK.md](FORK.md)
+
+## Screens
+
+Ember Atelier look (copper-on-ink night theme, top strip, `◇` mark) — stylized product art matching the live console chrome:
+
+| Login kiln | Fleet graph |
+|---|---|
+| ![Login: copper kiln dialog and ember horizon](docs/images/atelier-login.jpg) | ![Fleet: machine graph with copper edges](docs/images/atelier-fleet.jpg) |
+| **Features** | **Hero still** |
+| ![Features: dendritic feature table and host toggles](docs/images/atelier-features.jpg) | ![Hero: flake·mgmt top strip and kiln](docs/images/atelier-hero.jpg) |
+
+Press `?` in the live UI for the keymap. Theme: Night (default) or Print (parchment) in Settings.
 
 ## What this fork adds
 
