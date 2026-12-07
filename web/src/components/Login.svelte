@@ -65,7 +65,8 @@
     }
   }
 
-  const MARK = '   ╱╲╱╲\n  │ ◇ │\n ╱──◆──╲\n  │ ◇ │\n   ╲╱╲╱'
+  /* Nested diamond mark — matches atelier-login / hero art. */
+  const MARK = '      ◇\n    ╱ ◆ ╲\n   ╱  ◇  ╲\n  ╱───◆───╲\n   ╲  ◇  ╱\n    ╲ ◆ ╱\n      ◇'
 </script>
 
 <!-- Browsers may close a modal on a repeated Escape despite preventDefault, so reopen it. -->
@@ -76,11 +77,13 @@
   onclose={() => (dismiss ? dismiss() : app.needLogin && el.isConnected && el.showModal())}
   aria-labelledby="login-title"
 >
+  <div class="glow" aria-hidden="true"></div>
   <pre class="kiln" aria-hidden="true" bind:this={kilnEl}></pre>
   <pre class="ember" aria-hidden="true" bind:this={emberEl}></pre>
   <form class="modal" onsubmit={submit} use:frame={{ kind: 'double', shadow: true, animate: true, title: '◇ Flake Management' }}>
     <h1 id="login-title" class="sr-only">Flake Management</h1>
     <pre class="mark" aria-hidden="true">{MARK}</pre>
+    <p class="brand-name">FLAKE MANAGEMENT</p>
     <p class="tag">Dendritic fleets. One flake. Copper console.</p>
     <div class="field">
       <label for="login-password" class="prompt">Password</label><b class="prompt" aria-hidden="true">›</b>
@@ -96,15 +99,24 @@
 </dialog>
 
 <style>
-  /* Login is a screen of its own: the kiln and ember horizon, and the one double frame. */
+  /* Login matches atelier-login: void black, soft amber orb, nested diamond. */
   dialog.screen {
-    background: var(--bg);
+    background: var(--bg-deep);
+  }
+  .glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 55% 45% at 50% 42%, rgb(232 168 90 / 0.22), transparent 60%),
+      radial-gradient(ellipse 90% 40% at 50% 100%, rgb(212 137 58 / 0.15), transparent 50%);
   }
   dialog > pre {
     position: absolute;
     inset: 0;
     overflow: hidden;
     pointer-events: none;
+    opacity: 0.35;
   }
   .kiln {
     color: var(--accent-fill);
@@ -114,13 +126,27 @@
     text-shadow: var(--glow);
   }
   .modal {
+    position: relative;
+    z-index: 1;
     display: grid;
     gap: var(--lh);
     width: 58ch;
+    box-shadow: var(--glow-soft);
   }
   .mark {
     justify-self: center;
+    margin: var(--lh) 0 0;
     color: var(--accent);
+    font-size: 1.15em;
+    line-height: 1.15;
+    text-shadow: var(--glow);
+  }
+  .brand-name {
+    color: var(--accent-strong);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-align: center;
+    text-shadow: var(--glow-soft);
   }
   .tag {
     color: var(--fg-muted);
@@ -133,7 +159,6 @@
   .modal .actions {
     margin-top: 0;
   }
-  /* The way back sits at the left, the way in at the right. */
   .back {
     order: -1;
     margin-right: auto;

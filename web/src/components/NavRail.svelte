@@ -88,20 +88,20 @@
     showJob(j.id, j.kind)
   }
 
-  // Compact kiln glyph for the brand strip — copper pulse (static ◇ when still).
-  const ART = ['╱◇╲', '─◆─', '╲◇╱']
-  const HOT = [0, 1, 2]
+  // Nested diamond — matches atelier-hero mark (static when still).
+  const ART = ['  ◇  ', ' ╱◆╲ ', '╱ ◇ ╲', ' ╲◆╱ ', '  ◇  ']
+  const HOT = [0, 1, 2, 3, 4]
   function kiln(pre: HTMLElement) {
     if (still) {
       pre.textContent = '◇'
       return { destroy() {} }
     }
     const paint = scene(pre, (t) => {
-      const hot = HOT[Math.floor(t / 6) % HOT.length]
+      const hot = HOT[Math.floor(t / 5) % HOT.length]
       return ART.map((row, y) =>
         [...row]
           .map((c) => {
-            if (c === '◇' && y === hot) return '◆'
+            if ((c === '◇' || c === '◆') && y === hot) return '◆'
             if (c === '◇') return '·'
             return c
           })
@@ -207,8 +207,9 @@
     /* overflow must stay visible so the More menu is not clipped */
     overflow: visible;
     padding: 0 1ch;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg-rail);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 6%, var(--bg-rail)), var(--bg-rail));
+    box-shadow: 0 1px 24px rgb(232 168 90 / 0.08);
   }
   .strip.collapsed {
     height: calc(var(--lh) * 2);
@@ -230,15 +231,18 @@
   .mark-art {
     margin: 0;
     color: var(--accent);
-    font-size: 10px;
-    line-height: 11px;
+    font-size: 9px;
+    line-height: 10px;
+    text-shadow: var(--glow);
   }
   .brand:hover .mark-art {
     color: inherit;
+    text-shadow: none;
   }
   .name {
-    letter-spacing: 0.04em;
+    letter-spacing: 0.12em;
     text-transform: lowercase;
+    text-shadow: var(--glow-soft);
   }
   .collapsed .name {
     display: none;

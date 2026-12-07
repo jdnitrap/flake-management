@@ -2,13 +2,24 @@
    whole cells; wires are dotted step paths that light up in accent and carry packets on the clock. */
 
 .fleet-flow {
-  --xy-background-color: transparent; /* the dot grid shows through */
-  --xy-edge-stroke-default: var(--line-strong);
-  --xy-edge-stroke-width-default: 1.5;
-  --xy-edge-stroke-selected-default: var(--accent);
+  /* Void canvas + amber wires — matches atelier-fleet art. */
+  --xy-background-color: transparent;
+  --xy-edge-stroke-default: color-mix(in srgb, var(--accent) 55%, transparent);
+  --xy-edge-stroke-width-default: 1.75;
+  --xy-edge-stroke-selected-default: var(--accent-strong);
   --xy-minimap-background-color-default: transparent;
   --xy-minimap-mask-background-color-default: color-mix(in srgb, var(--bg-deep) 70%, transparent);
-  --xy-minimap-node-background-color-default: var(--line-strong);
+  --xy-minimap-node-background-color-default: var(--accent);
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 45%, rgb(232 168 90 / 0.07), transparent 65%),
+    var(--bg-deep);
+}
+/* Soft amber aura on machine/pill frames (atelier-fleet). */
+.fleet-flow .svelte-flow__node .fr {
+  filter: drop-shadow(0 0 8px rgb(232 168 90 / 0.22));
+}
+.fleet-flow .svelte-flow__node:hover .fr {
+  filter: drop-shadow(0 0 12px rgb(232 168 90 / 0.4));
 }
 /* Keyboard focus lights the node's frame, not the whole node (the global :focus-visible is reverse video). */
 .fleet-flow .svelte-flow__node:focus-visible {
@@ -49,7 +60,8 @@
 }
 .fleet-flow .svelte-flow__edge.grouped .svelte-flow__edge-path,
 .fleet-flow .svelte-flow__edge.shared .svelte-flow__edge-path {
-  stroke: color-mix(in srgb, var(--c, var(--accent)) 70%, transparent);
+  stroke: color-mix(in srgb, var(--c, var(--accent)) 85%, transparent);
+  filter: drop-shadow(0 0 4px rgb(232 168 90 / 0.45));
 }
 .fleet-flow .svelte-flow__edge.dim .svelte-flow__edge-path {
   opacity: 0.25;
@@ -57,7 +69,8 @@
 /* What you point at lights its wires; a packet and its train •∙∙∙ run from the machine outward, one cell a tick
    (FleetGraph steps --hop on the clock). */
 .fleet-flow .svelte-flow__edge.hl .svelte-flow__edge-path {
-  stroke: var(--accent);
+  stroke: var(--accent-strong);
+  filter: drop-shadow(0 0 6px rgb(245 200 120 / 0.65));
   stroke-width: 2;
   stroke-dasharray: 6 4 2 4 2 4 2 8;
   stroke-dashoffset: calc(var(--hop, 0) * -8);

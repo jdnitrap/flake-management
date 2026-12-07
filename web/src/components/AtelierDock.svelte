@@ -41,8 +41,9 @@
     align-items: center;
     justify-content: space-between;
     padding: calc(var(--lh) / 2) 1ch;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg-raised);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+    background: linear-gradient(to right, color-mix(in srgb, var(--accent) 8%, var(--bg-raised)), var(--bg-raised) 40%);
+    box-shadow: inset 0 -1px 0 rgb(232 168 90 / 0.12);
   }
   .chips,
   .acts {

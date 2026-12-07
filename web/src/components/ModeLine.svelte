@@ -95,6 +95,7 @@
     padding: 0 1ch;
     color: var(--on-accent);
     background: var(--accent-fill);
+    box-shadow: var(--glow-soft);
   }
   .chip {
     color: var(--accent);
