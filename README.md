@@ -4,7 +4,7 @@
   <img src="docs/images/intro.gif" width="800" alt="Flake Management Ember Atelier: copper-on-ink banner with ◇ kiln mark and ember glow">
 </p>
 
-Self-hosted web console for a NixOS fleet kept in one git flake. Fork of
+DO NOT USE THIS REPO.  THIS IS JUST FOR TEST OUT A DENDRITIC FLALE SETUP.  PLEASE USE THE ORIGINAL IDEA FROM, "The Olympus Cloud" Self-hosted web console for a NixOS fleet kept in one git flake. Fork of
 [TheOlympusCloud/nixos-manager](https://github.com/TheOlympusCloud/nixos-manager)
 with a distinct **Ember Atelier** UI and support for **dendritic** fleets.
 
